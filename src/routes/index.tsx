@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusPill } from "@/components/StatusPill";
 import { LINES, MACHINES, PLAN, DOWNTIME_EVENTS, REJECTION_EVENTS, oeeBy, lineById, trendData } from "@/lib/mock-data";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
+import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [{ title: "Overview — FMCG MES" }] }),
