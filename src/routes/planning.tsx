@@ -668,12 +668,13 @@ function PlanTimeline({ plan }: { plan: PlanItem }) {
               <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm bg-status-down inline-block" /> Rejected</span>
             </div>
           </div>
-          <div className="flex items-stretch gap-1.5 h-40">
+          <ChartScale max={maxProd} unit="u" height={160}>
             {series.map((s) => {
               const goodH = ((s.produced - s.rejected) / maxProd) * 100;
               const rejH = (s.rejected / maxProd) * 100;
               return (
-                <div key={s.hour} className="flex-1 flex flex-col items-center justify-end gap-1 group h-full">
+                <div key={s.hour} className="flex-1 flex flex-col items-center justify-end gap-1 group h-full min-w-0">
+                  <span className="text-[9px] mono text-foreground font-semibold">{s.produced}</span>
                   <div className="w-full flex flex-col justify-end h-full" title={`H${s.hour + 1}: ${s.produced} units (${s.rejected} rej)`}>
                     <div className="bg-status-down rounded-t-sm transition-all group-hover:opacity-80" style={{ height: `${rejH}%` }} />
                     <div className="bg-status-running transition-all group-hover:opacity-80" style={{ height: `${goodH}%` }} />
@@ -682,7 +683,7 @@ function PlanTimeline({ plan }: { plan: PlanItem }) {
                 </div>
               );
             })}
-          </div>
+          </ChartScale>
         </div>
       </Section>
 
@@ -695,12 +696,13 @@ function PlanTimeline({ plan }: { plan: PlanItem }) {
               <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm bg-status-down inline-block" /> Down</span>
             </div>
           </div>
-          <div className="flex items-stretch gap-1.5 h-32">
+          <ChartScale max={60} unit="m" height={128}>
             {series.map((s) => {
               const runH = (s.runMin / 60) * 100;
               const downH = (s.downMin / 60) * 100;
               return (
-                <div key={s.hour} className="flex-1 flex flex-col items-center justify-end gap-1 group h-full">
+                <div key={s.hour} className="flex-1 flex flex-col items-center justify-end gap-1 group h-full min-w-0">
+                  <span className="text-[9px] mono text-status-down font-semibold">{s.downMin}m</span>
                   <div className="w-full flex flex-col justify-end h-full" title={`H${s.hour + 1}: ${s.downMin} min down`}>
                     <div className="bg-status-down rounded-t-sm" style={{ height: `${downH}%` }} />
                     <div className="bg-status-running" style={{ height: `${runH}%` }} />
@@ -709,9 +711,36 @@ function PlanTimeline({ plan }: { plan: PlanItem }) {
                 </div>
               );
             })}
-          </div>
+          </ChartScale>
         </div>
       </Section>
+    </div>
+  );
+}
+
+function ChartScale({ max, unit, height, children }: { max: number; unit: string; height: number; children: React.ReactNode }) {
+  const ticks = [1, 0.75, 0.5, 0.25, 0];
+  const fmtVal = (v: number) =>
+    v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`;
+  return (
+    <div className="flex gap-2" style={{ height }}>
+      {/* Y axis */}
+      <div className="relative w-10 shrink-0 text-[9px] mono text-muted-foreground">
+        {ticks.map((t) => (
+          <div key={t} className="absolute right-0 -translate-y-1/2 pr-1" style={{ top: `${(1 - t) * 100}%` }}>
+            {fmtVal(max * t)}{unit}
+          </div>
+        ))}
+      </div>
+      {/* Plot area with gridlines */}
+      <div className="relative flex-1 min-w-0">
+        <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
+          {ticks.map((t) => (
+            <div key={t} className="border-t border-border/40" />
+          ))}
+        </div>
+        <div className="relative flex items-stretch gap-1.5 h-full">{children}</div>
+      </div>
     </div>
   );
 }
