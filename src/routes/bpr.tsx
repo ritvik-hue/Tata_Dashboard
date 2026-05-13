@@ -17,6 +17,7 @@ export const Route = createFileRoute("/bpr")({
 function fmt(t: string) { return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
 
 function BPRPage() {
+  const loading = useInitialLoad(500);
   const [plantId, setPlantId] = useState(PLANTS[0].id);
   const [activeBprId, setActiveBprId] = useState<string | null>(null);
   const [drillMachineId, setDrillMachineId] = useState<string | null>(null);
