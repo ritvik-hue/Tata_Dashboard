@@ -475,3 +475,151 @@ function FlowConnector() {
     </div>
   );
 }
+
+type StepState = BPRStep & { manualSigned?: boolean };
+
+function BPRStepsForm({ bpr }: { bpr: BPR }) {
+  const [steps, setSteps] = useState<StepState[]>(() =>
+    bpr.steps.map((s) => ({ ...s, manualSigned: s.status === "ok" && !!s.signedBy })),
+  );
+  const [operator, setOperator] = useState(bpr.operator);
+  const [supervisor, setSupervisor] = useState(bpr.supervisor);
+
+  const toggleTick = (i: number) => {
+    setSteps((prev) =>
+      prev.map((s, idx) => {
+        if (idx !== i) return s;
+        if (s.status === "alert") return s; // alert stays alert
+        const nowOk = s.status !== "ok";
+        return {
+          ...s,
+          status: nowOk ? "ok" : "pending",
+          signedBy: nowOk ? (s.signedBy ?? operator) : undefined,
+          signedAt: nowOk ? (s.signedAt ?? new Date().toISOString()) : undefined,
+          manualSigned: nowOk,
+        };
+      }),
+    );
+  };
+
+  const sign = (i: number) => {
+    setSteps((prev) =>
+      prev.map((s, idx) =>
+        idx === i
+          ? {
+              ...s,
+              signedBy: operator || "Operator",
+              signedAt: new Date().toISOString(),
+              status: s.status === "alert" ? "alert" : "ok",
+              manualSigned: true,
+            }
+          : s,
+      ),
+    );
+  };
+
+  const signedCount = steps.filter((s) => !!s.signedBy).length;
+  const allSigned = signedCount === steps.length;
+
+  return (
+    <Section title={`BPR Step Register · CCP Sign-off  (${signedCount}/${steps.length})`}>
+      <div className="rounded-t-md border border-border bg-muted/30 px-3 py-2 grid grid-cols-12 gap-2 text-[10px] uppercase tracking-wider text-muted-foreground font-medium">
+        <div className="col-span-1">Tick</div>
+        <div className="col-span-4">Process / Spec</div>
+        <div className="col-span-2">Checked</div>
+        <div className="col-span-3">Signed By</div>
+        <div className="col-span-2 text-right">Action</div>
+      </div>
+      <div className="border-x border-b border-border rounded-b-md divide-y divide-border bg-card">
+        {steps.map((s, i) => {
+          const checked = s.status === "ok";
+          const alert = s.status === "alert";
+          return (
+            <div key={s.step} className="grid grid-cols-12 gap-2 px-3 py-2.5 items-center hover:bg-muted/20 transition">
+              <div className="col-span-1 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => toggleTick(i)}
+                  aria-label={`Tick step ${s.step}`}
+                  className={cn(
+                    "size-5 rounded border flex items-center justify-center shrink-0 transition cursor-pointer",
+                    checked ? "bg-status-running border-status-running text-background"
+                    : alert  ? "bg-status-down border-status-down text-background"
+                    : "border-border bg-background hover:border-primary",
+                  )}
+                >
+                  {checked && <CircleCheck className="size-3.5" />}
+                  {alert && <CircleAlert className="size-3.5" />}
+                </button>
+                <span className="mono text-xs text-muted-foreground">{s.step}</span>
+              </div>
+              <div className="col-span-4 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-sm font-medium truncate">{s.process}</span>
+                  {s.ccp && <Badge variant="outline" className="bg-accent/10 text-accent border-accent/30 text-[9px] px-1 h-4">CCP</Badge>}
+                </div>
+                <div className="text-[11px] text-muted-foreground truncate">Spec: {s.spec}</div>
+              </div>
+              <div className="col-span-2 min-w-0">
+                <div className="rounded border border-border bg-background px-2 py-1 text-xs text-foreground/90 truncate">
+                  {s.checked}
+                </div>
+              </div>
+              <div className="col-span-3 min-w-0">
+                {s.signedBy ? (
+                  <div className="flex items-center gap-1.5">
+                    <CheckCircle2 className="size-3.5 text-status-running shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium truncate">{s.signedBy}</div>
+                      <div className="text-[10px] text-muted-foreground mono truncate">{s.signedAt ? fmt(s.signedAt) : ""}</div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-muted-foreground italic">Awaiting signature</div>
+                )}
+              </div>
+              <div className="col-span-2 flex items-center justify-end gap-1.5">
+                {s.signedBy ? (
+                  <Badge variant="outline" className={alert
+                    ? "bg-status-down/10 text-status-down border-status-down/30 text-[10px] uppercase"
+                    : "bg-status-running/10 text-status-running border-status-running/30 text-[10px] uppercase"
+                  }>
+                    {alert ? "Alert" : "Signed"}
+                  </Badge>
+                ) : (
+                  <Button size="sm" variant="outline" className="h-7 text-[11px] px-2" onClick={() => sign(i)}>
+                    Sign
+                  </Button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-3 rounded-md border border-border bg-card p-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Operator</div>
+          <input
+            value={operator}
+            onChange={(e) => setOperator(e.target.value)}
+            className="h-9 w-full px-2.5 rounded border border-border bg-background text-sm font-medium focus:outline-none focus:ring-1 focus:ring-ring"
+          />
+        </div>
+        <div>
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Supervisor</div>
+          <input
+            value={supervisor}
+            onChange={(e) => setSupervisor(e.target.value)}
+            className="h-9 w-full px-2.5 rounded border border-border bg-background text-sm font-medium focus:outline-none focus:ring-1 focus:ring-ring"
+          />
+        </div>
+        <FormField label="BPR Status" value={allSigned ? "READY FOR RELEASE" : "IN PROGRESS"} accent={allSigned ? "text-status-running" : "text-status-warning"} />
+      </div>
+      <div className="flex items-center justify-end gap-2 mt-3">
+        <Button variant="outline" size="sm">Save Draft</Button>
+        <Button size="sm" disabled={!allSigned}>Submit for Release</Button>
+      </div>
+    </Section>
+  );
+}
