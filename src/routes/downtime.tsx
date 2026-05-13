@@ -172,7 +172,7 @@ function DowntimePage() {
                 <col className="w-32" />
               </colgroup>
               <thead className="text-[11px] uppercase tracking-wider text-muted-foreground bg-muted/40">
-                <tr className="[&_th]:px-3 [&_th]:py-2.5 [&_th]:font-medium [&_th]:border-b [&_th]:border-r [&_th]:border-border [&_th:last-child]:border-r-0">
+                <tr className="[&_th]:px-3 [&_th]:py-2.5 [&_th]:font-medium [&_th]:border-b [&_th]:border-border">
                   <th className="text-left"></th>
                   <th className="text-left">Sr</th>
                   <th className="text-left">Machine</th>
@@ -201,7 +201,7 @@ function DowntimePage() {
                   return (
                     <Fragment key={e.id}>
                       <tr
-                        className={`border-b border-border/60 last:border-0 hover:bg-muted/30 cursor-pointer align-middle transition-colors ${isExp ? "bg-muted/40" : ""} [&_td]:border-r [&_td]:border-border/60 [&_td:last-child]:border-r-0`}
+                        className={`border-b border-border/60 last:border-0 hover:bg-muted/30 cursor-pointer align-middle transition-colors ${isExp ? "bg-muted/40" : ""}`}
                         onClick={() => setExpanded(isExp ? null : e.id)}
                       >
                         <td className="px-3 py-3"><ChevronRight className={`size-4 text-muted-foreground transition-transform ${isExp ? "rotate-90" : ""}`} /></td>
