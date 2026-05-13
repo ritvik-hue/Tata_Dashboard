@@ -30,6 +30,8 @@ function BPRPage() {
     return <MachineTimeline machineId={drillMachineId} bprId={activeBpr.id} onBack={() => setDrillMachineId(null)} />;
   }
 
+  if (loading) return <PageSkeleton kpis={0} rows={6} />;
+
   return (
     <div className="p-6 space-y-4">
       <div className="flex items-end justify-between flex-wrap gap-3">
