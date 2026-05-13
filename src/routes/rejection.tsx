@@ -323,6 +323,26 @@ function SumRow({ label, value, color, bold }: { label: string; value: ReactNode
   );
 }
 
+function TableRowsSkeleton({ rows = 6 }: { rows?: number }) {
+  return (
+    <>
+      {Array.from({ length: rows }).map((_, i) => (
+        <tr key={i} className="border-b border-border/60 last:border-0 animate-in fade-in duration-200">
+          <td className="px-3 py-3"><Skeleton className="h-4 w-4" /></td>
+          <td className="px-3 py-3"><Skeleton className="h-3 w-4" /></td>
+          <td className="px-3 py-3"><Skeleton className="h-3 w-24" /></td>
+          <td className="px-3 py-3"><Skeleton className="h-3 w-24" /></td>
+          <td className="px-3 py-3 space-y-1.5"><Skeleton className="h-3 w-32" /><Skeleton className="h-2.5 w-20" /></td>
+          <td className="px-3 py-3"><Skeleton className="h-3 w-12 ml-auto" /></td>
+          <td className="px-3 py-3"><Skeleton className="h-8 w-20 ml-auto" /></td>
+          <td className="px-3 py-3"><Skeleton className="h-8 w-full" /></td>
+          <td className="px-3 py-3"><Skeleton className="h-8 w-16 ml-auto" /></td>
+        </tr>
+      ))}
+    </>
+  );
+}
+
 function ExpandedPane({ event }: { event: ProdEvent }) {
   const [loading, setLoading] = useState(true);
   useEffect(() => {
