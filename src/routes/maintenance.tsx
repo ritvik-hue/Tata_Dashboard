@@ -27,8 +27,11 @@ const energyTrend = trendData(14).map((d, i) => ({
 }));
 
 function MaintenancePage() {
+  const loading = useInitialLoad(500);
   const totalKwh = energyByMachine.reduce((s, m) => s + m.kwh, 0);
   const avgSec = (energyByMachine.reduce((s, m) => s + m.sec, 0) / energyByMachine.length).toFixed(3);
+
+  if (loading) return <PageSkeleton kpis={4} rows={5} />;
 
   return (
     <div className="p-6 space-y-4">
