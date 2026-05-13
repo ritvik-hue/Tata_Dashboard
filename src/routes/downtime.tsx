@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -176,9 +176,8 @@ function DowntimePage() {
                   const needsReason = !e.reason;
                   const isExp = expanded === e.id;
                   return (
-                    <>
+                    <Fragment key={e.id}>
                       <tr
-                        key={e.id}
                         className={`border-b border-border/60 last:border-0 hover:bg-muted/40 cursor-pointer ${isExp ? "bg-muted/30" : ""}`}
                         onClick={() => setExpanded(isExp ? null : e.id)}
                       >
@@ -208,13 +207,13 @@ function DowntimePage() {
                         </td>
                       </tr>
                       {isExp && (
-                        <tr key={`${e.id}-x`} className="bg-background/40">
+                        <tr className="bg-background/40">
                           <td colSpan={11} className="p-0">
                             <PriorContext event={e} />
                           </td>
                         </tr>
                       )}
-                    </>
+                    </Fragment>
                   );
                 })}
               </tbody>
