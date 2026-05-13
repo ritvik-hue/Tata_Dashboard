@@ -10,7 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar as CalendarComp } from "@/components/ui/calendar";
 import { StatusPill } from "@/components/StatusPill";
 import { PLANTS, LINES, PLAN, BPRS, MACHINES, lineById, plantById, bprNoOf } from "@/lib/mock-data";
-import type { PlanItem } from "@/lib/mock-data";
+import type { PlanItem, BPR, BPRStep } from "@/lib/mock-data";
 import { Calendar, Clock, Factory, Plus, ChevronRight, CircleCheck, CircleAlert, PlayCircle, XCircle, CheckCircle2, Hourglass, Hash, Boxes, Target, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
 
