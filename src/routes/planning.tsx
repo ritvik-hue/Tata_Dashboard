@@ -342,20 +342,29 @@ function PlanDetail({ plan }: { plan: PlanItem }) {
 
             <TabsContent value="flow" className="space-y-4 pt-4">
               <Section title={`Line Flow · ${line?.name ?? ""}`}>
-                <div className="flex items-stretch gap-1.5 overflow-x-auto pb-2 -mx-1 px-1">
-                  {machines.map((m, i) => (
-                    <div key={m.id} className="flex items-center gap-1.5 shrink-0">
-                      <div className="w-36 rounded-md border border-border bg-card p-2.5">
-                        <div className="text-[9px] uppercase tracking-wider text-muted-foreground">Step {i + 1}</div>
-                        <div className="text-xs font-medium leading-tight mt-0.5 line-clamp-2">{m.name}</div>
-                        <div className="mt-1.5 flex items-center justify-between gap-1">
-                          <StatusPill status={m.status} />
-                          {m.ccp && <Badge variant="outline" className="bg-accent/10 text-accent border-accent/30 text-[9px] px-1">CCP</Badge>}
+                <div className="rounded-md border border-border bg-gradient-to-b from-card to-muted/20 p-4 overflow-x-auto">
+                  <div className="flex items-stretch gap-0 min-w-max">
+                    {machines.map((m, i) => (
+                      <div key={m.id} className="flex items-stretch shrink-0">
+                        <div
+                          className="w-40 rounded-md border border-border bg-card p-2.5 shadow-sm hover:border-primary/50 transition animate-fade-in"
+                          style={{ animationDelay: `${i * 80}ms` }}
+                        >
+                          <div className="flex items-center justify-between">
+                            <div className="text-[9px] uppercase tracking-wider text-muted-foreground">Step {i + 1}</div>
+                            {m.ccp && <Badge variant="outline" className="bg-accent/10 text-accent border-accent/30 text-[9px] px-1 h-4">CCP</Badge>}
+                          </div>
+                          <div className="text-xs font-semibold leading-tight mt-1 line-clamp-2">{m.name}</div>
+                          <div className="text-[10px] text-muted-foreground mt-0.5">{m.type}</div>
+                          <div className="mt-2 flex items-center justify-between">
+                            <StatusPill status={m.status} />
+                            <span className="mono text-[10px] text-muted-foreground">{Math.round(m.oee * 100)}%</span>
+                          </div>
                         </div>
+                        {i < machines.length - 1 && <FlowConnector />}
                       </div>
-                      {i < machines.length - 1 && <ChevronRight className="size-3 text-muted-foreground shrink-0" />}
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               </Section>
 
@@ -390,24 +399,86 @@ function PlanDetail({ plan }: { plan: PlanItem }) {
             <TabsContent value="bpr" className="space-y-4 pt-4">
               {bpr ? (
                 <Section title="BPR Step Register · CCP Sign-off">
-                  <div className="space-y-1.5">
-                    {bpr.steps.map((s) => (
-                      <div key={s.step} className="flex items-center justify-between gap-3 rounded-md border border-border bg-card px-3 py-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="mono text-xs text-muted-foreground w-5">{s.step}</span>
-                          <div className="min-w-0">
-                            <div className="text-sm font-medium truncate">{s.process}</div>
-                            <div className="text-[11px] text-muted-foreground truncate">{s.checked} · {s.spec}</div>
+                  {/* Form-style header strip */}
+                  <div className="rounded-t-md border border-border bg-muted/30 px-3 py-2 grid grid-cols-12 gap-2 text-[10px] uppercase tracking-wider text-muted-foreground font-medium">
+                    <div className="col-span-1">#</div>
+                    <div className="col-span-4">Process / Spec</div>
+                    <div className="col-span-3">Checked</div>
+                    <div className="col-span-2">Signed By</div>
+                    <div className="col-span-2 text-right">Status</div>
+                  </div>
+                  <div className="border-x border-b border-border rounded-b-md divide-y divide-border bg-card">
+                    {bpr.steps.map((s) => {
+                      const checked = s.status === "ok";
+                      const alert = s.status === "alert";
+                      return (
+                        <div key={s.step} className="grid grid-cols-12 gap-2 px-3 py-2.5 items-center hover:bg-muted/20 transition">
+                          {/* # + Checkbox */}
+                          <div className="col-span-1 flex items-center gap-1.5">
+                            <div
+                              className={`size-4 rounded border flex items-center justify-center shrink-0 ${
+                                checked ? "bg-status-running border-status-running text-background"
+                                : alert  ? "bg-status-down border-status-down text-background"
+                                : "border-border bg-background"
+                              }`}
+                            >
+                              {checked && <CircleCheck className="size-3" />}
+                              {alert && <CircleAlert className="size-3" />}
+                            </div>
+                            <span className="mono text-xs text-muted-foreground">{s.step}</span>
+                          </div>
+                          {/* Process / Spec */}
+                          <div className="col-span-4 min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-sm font-medium truncate">{s.process}</span>
+                              {s.ccp && <Badge variant="outline" className="bg-accent/10 text-accent border-accent/30 text-[9px] px-1 h-4">CCP</Badge>}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground truncate">Spec: {s.spec}</div>
+                          </div>
+                          {/* Checked */}
+                          <div className="col-span-3 min-w-0">
+                            <div className="rounded border border-border bg-background px-2 py-1 text-xs text-foreground/90 truncate">
+                              {s.checked}
+                            </div>
+                          </div>
+                          {/* Signed By */}
+                          <div className="col-span-2 min-w-0">
+                            {s.signedBy ? (
+                              <>
+                                <div className="text-xs font-medium truncate">{s.signedBy}</div>
+                                <div className="text-[10px] text-muted-foreground mono truncate">{s.signedAt ? fmt(s.signedAt) : ""}</div>
+                              </>
+                            ) : (
+                              <div className="text-[11px] text-muted-foreground italic">Pending</div>
+                            )}
+                          </div>
+                          {/* Status */}
+                          <div className="col-span-2 flex items-center justify-end gap-1.5">
+                            <Badge
+                              variant="outline"
+                              className={
+                                checked ? "bg-status-running/10 text-status-running border-status-running/30 text-[10px] uppercase"
+                                : alert ? "bg-status-down/10 text-status-down border-status-down/30 text-[10px] uppercase"
+                                : "bg-status-warning/10 text-status-warning border-status-warning/30 text-[10px] uppercase"
+                              }
+                            >
+                              {s.status === "ok" ? "Signed" : s.status === "alert" ? "Alert" : "Pending"}
+                            </Badge>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {s.ccp && <Badge variant="outline" className="bg-accent/10 text-accent border-accent/30 text-[10px]">CCP</Badge>}
-                          {s.status === "ok" && <CircleCheck className="size-4 text-status-running" />}
-                          {s.status === "pending" && <Clock className="size-4 text-muted-foreground" />}
-                          {s.status === "alert" && <CircleAlert className="size-4 text-status-down" />}
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
+                  </div>
+
+                  {/* Form footer — operator/supervisor + actions */}
+                  <div className="mt-3 rounded-md border border-border bg-card p-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <FormField label="Operator" value={bpr.operator} />
+                    <FormField label="Supervisor" value={bpr.supervisor} />
+                    <FormField label="BPR Status" value={bpr.status.toUpperCase()} accent="text-status-running" />
+                  </div>
+                  <div className="flex items-center justify-end gap-2 mt-3">
+                    <Button variant="outline" size="sm">Save Draft</Button>
+                    <Button size="sm">Submit for Release</Button>
                   </div>
                 </Section>
               ) : (
@@ -439,21 +510,50 @@ function Stat({ k, v, accent }: { k: string; v: string; accent?: string }) {
   );
 }
 
+function FormField({ label, value, accent }: { label: string; value: string; accent?: string }) {
+  return (
+    <div>
+      <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">{label}</div>
+      <div className={`h-9 px-2.5 rounded border border-border bg-background flex items-center text-sm font-medium ${accent ?? "text-foreground"}`}>
+        {value}
+      </div>
+    </div>
+  );
+}
+
 function Donut({ label, value, accent }: { label: string; value: number; accent: string }) {
   const pct = Math.round(value * 100);
-  const r = 22;
+  const r = 34;
   const c = 2 * Math.PI * r;
   const dash = (pct / 100) * c;
   return (
-    <div className="flex flex-col items-center gap-1">
-      <div className="relative size-14">
-        <svg viewBox="0 0 56 56" className="-rotate-90">
-          <circle cx="28" cy="28" r={r} fill="none" stroke="currentColor" strokeWidth="4" className="text-muted/40" />
-          <circle cx="28" cy="28" r={r} fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${dash} ${c - dash}`} className={accent} />
+    <div className="rounded-md border border-border bg-card p-3 flex flex-col items-center gap-1.5">
+      <div className="relative size-20">
+        <svg viewBox="0 0 80 80" className="-rotate-90 size-20">
+          <circle cx="40" cy="40" r={r} fill="none" stroke="currentColor" strokeWidth="6" className="text-muted/30" />
+          <circle
+            cx="40" cy="40" r={r}
+            fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round"
+            strokeDasharray={`${dash} ${c - dash}`}
+            className={`donut-ring ${accent}`}
+          />
         </svg>
-        <div className={`absolute inset-0 grid place-items-center mono text-[11px] font-semibold ${accent}`}>{pct}%</div>
+        <div className="absolute inset-0 grid place-items-center">
+          <div className={`mono text-base font-bold leading-none ${accent}`}>{pct}%</div>
+        </div>
       </div>
       <span className="text-[10px] text-muted-foreground uppercase tracking-wider">{label}</span>
+    </div>
+  );
+}
+
+function FlowConnector() {
+  return (
+    <div className="flex items-center shrink-0 self-center" aria-hidden>
+      <svg width="36" height="14" viewBox="0 0 36 14" className="text-primary">
+        <line x1="0" y1="7" x2="30" y2="7" stroke="currentColor" strokeWidth="2" className="flow-line" />
+        <polygon points="30,2 36,7 30,12" fill="currentColor" />
+      </svg>
     </div>
   );
 }

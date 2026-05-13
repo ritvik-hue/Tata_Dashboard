@@ -183,4 +183,19 @@
     70%  { box-shadow: 0 0 0 10px transparent; }
     100% { box-shadow: 0 0 0 0 transparent; }
   }
+
+  /* Animated dashed flow line for line/machine flow visualisation */
+  .flow-line { stroke-dasharray: 6 6; animation: flow-march 1.2s linear infinite; }
+  @keyframes flow-march {
+    from { stroke-dashoffset: 24; }
+    to   { stroke-dashoffset: 0; }
+  }
+  .flow-pulse-dot { animation: flow-pulse 1.4s ease-in-out infinite; }
+  @keyframes flow-pulse {
+    0%, 100% { transform: translateX(0); opacity: 0.4; }
+    50%      { transform: translateX(4px); opacity: 1; }
+  }
+
+  /* Donut ring stroke transition */
+  .donut-ring { transition: stroke-dasharray 0.8s ease-out; }
 }
