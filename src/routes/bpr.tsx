@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusPill } from "@/components/StatusPill";
 import { BPRS, MACHINES, PLANTS, LINES, machineById, lineById } from "@/lib/mock-data";
 import { ChevronRight, ArrowLeft, CircleCheck, CircleAlert, Clock } from "lucide-react";
+import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 
 export const Route = createFileRoute("/bpr")({
   head: () => ({ meta: [{ title: "BPR Timeline — FMCG MES" }] }),
