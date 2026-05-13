@@ -81,6 +81,8 @@ function DowntimePage() {
     return t;
   }, [events]);
 
+  if (loading) return <PageSkeleton kpis={0} rows={6} />;
+
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-end justify-between">
