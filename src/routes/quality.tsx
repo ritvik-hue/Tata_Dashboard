@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { MACHINES, REJECTION_EVENTS, rejectionPareto, machineById, lineById } from "@/lib/mock-data";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, PieChart, Pie, Cell, Legend } from "recharts";
 import { Lightbulb, ShieldCheck } from "lucide-react";
+import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 
 export const Route = createFileRoute("/quality")({
   head: () => ({ meta: [{ title: "Quality Console — FMCG MES" }] }),
