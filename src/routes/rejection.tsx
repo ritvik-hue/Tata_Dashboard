@@ -89,6 +89,15 @@ function RejectionPage() {
   const baseEvents = useMemo(() => (machine ? productionEventsFor(machine) : []), [machine]);
   const [edits, setEdits] = useState<Record<string, { rejected: number; reason: string }>>({});
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [loadingEvents, setLoadingEvents] = useState(false);
+
+  useEffect(() => {
+    if (!machine) return;
+    setLoadingEvents(true);
+    setExpanded(null);
+    const t = setTimeout(() => setLoadingEvents(false), 700);
+    return () => clearTimeout(t);
+  }, [machine]);
 
   const events = useMemo(
     () => baseEvents.map((e) => {
@@ -231,10 +240,11 @@ function RejectionPage() {
                 </tr>
               </thead>
               <tbody>
-                {events.length === 0 && (
+                {loadingEvents && <TableRowsSkeleton rows={6} />}
+                {!loadingEvents && events.length === 0 && (
                   <tr><td colSpan={9} className="py-10 text-center text-muted-foreground text-sm">Select a machine to view production events.</td></tr>
                 )}
-                {events.map((e, idx) => {
+                {!loadingEvents && events.map((e, idx) => {
                   const isExp = expanded === e.id;
                   const filled = e.rejected > 0 && !!e.reason;
                   return (
@@ -310,6 +320,26 @@ function SumRow({ label, value, color, bold }: { label: string; value: ReactNode
       <td className="text-muted-foreground pr-8">{label}</td>
       <td className={`text-right ${color} ${bold ? "font-bold text-base" : "font-semibold"}`}>{value}</td>
     </tr>
+  );
+}
+
+function TableRowsSkeleton({ rows = 6 }: { rows?: number }) {
+  return (
+    <>
+      {Array.from({ length: rows }).map((_, i) => (
+        <tr key={i} className="border-b border-border/60 last:border-0 animate-in fade-in duration-200">
+          <td className="px-3 py-3"><Skeleton className="h-4 w-4" /></td>
+          <td className="px-3 py-3"><Skeleton className="h-3 w-4" /></td>
+          <td className="px-3 py-3"><Skeleton className="h-3 w-24" /></td>
+          <td className="px-3 py-3"><Skeleton className="h-3 w-24" /></td>
+          <td className="px-3 py-3 space-y-1.5"><Skeleton className="h-3 w-32" /><Skeleton className="h-2.5 w-20" /></td>
+          <td className="px-3 py-3"><Skeleton className="h-3 w-12 ml-auto" /></td>
+          <td className="px-3 py-3"><Skeleton className="h-8 w-20 ml-auto" /></td>
+          <td className="px-3 py-3"><Skeleton className="h-8 w-full" /></td>
+          <td className="px-3 py-3"><Skeleton className="h-8 w-16 ml-auto" /></td>
+        </tr>
+      ))}
+    </>
   );
 }
 
