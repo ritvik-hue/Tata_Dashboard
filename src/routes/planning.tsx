@@ -441,19 +441,37 @@ function Stat({ k, v, accent }: { k: string; v: string; accent?: string }) {
 
 function Donut({ label, value, accent }: { label: string; value: number; accent: string }) {
   const pct = Math.round(value * 100);
-  const r = 22;
+  const r = 34;
   const c = 2 * Math.PI * r;
   const dash = (pct / 100) * c;
   return (
-    <div className="flex flex-col items-center gap-1">
-      <div className="relative size-14">
-        <svg viewBox="0 0 56 56" className="-rotate-90">
-          <circle cx="28" cy="28" r={r} fill="none" stroke="currentColor" strokeWidth="4" className="text-muted/40" />
-          <circle cx="28" cy="28" r={r} fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${dash} ${c - dash}`} className={accent} />
+    <div className="rounded-md border border-border bg-card p-3 flex flex-col items-center gap-1.5">
+      <div className="relative size-20">
+        <svg viewBox="0 0 80 80" className="-rotate-90 size-20">
+          <circle cx="40" cy="40" r={r} fill="none" stroke="currentColor" strokeWidth="6" className="text-muted/30" />
+          <circle
+            cx="40" cy="40" r={r}
+            fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round"
+            strokeDasharray={`${dash} ${c - dash}`}
+            className={`donut-ring ${accent}`}
+          />
         </svg>
-        <div className={`absolute inset-0 grid place-items-center mono text-[11px] font-semibold ${accent}`}>{pct}%</div>
+        <div className="absolute inset-0 grid place-items-center">
+          <div className={`mono text-base font-bold leading-none ${accent}`}>{pct}%</div>
+        </div>
       </div>
       <span className="text-[10px] text-muted-foreground uppercase tracking-wider">{label}</span>
+    </div>
+  );
+}
+
+function FlowConnector() {
+  return (
+    <div className="flex items-center shrink-0 self-center" aria-hidden>
+      <svg width="36" height="14" viewBox="0 0 36 14" className="text-primary">
+        <line x1="0" y1="7" x2="30" y2="7" stroke="currentColor" strokeWidth="2" className="flow-line" />
+        <polygon points="30,2 36,7 30,12" fill="currentColor" />
+      </svg>
     </div>
   );
 }
