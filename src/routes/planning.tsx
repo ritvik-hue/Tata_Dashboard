@@ -47,6 +47,8 @@ function endOfMonth(d: Date)   { return new Date(d.getFullYear(), d.getMonth() +
 function fmtMonth(d: Date)     { return d.toLocaleDateString(undefined, { month: "short", year: "numeric" }); }
 
 function PlanningPage() {
+  const loading = useInitialLoad(500);
+
   const [plantId, setPlantId] = useState(PLANTS[0].id);
   const [lineId, setLineId] = useState<string>("all");
   const [month, setMonth] = useState<Date>(startOfMonth(new Date()));
