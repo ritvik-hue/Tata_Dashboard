@@ -246,15 +246,24 @@ function DowntimePage() {
   );
 }
 
-function Row({ label, a, b, c, muted, warn }: { label: string; a: number; b: number; c: number; muted?: boolean; warn?: boolean }) {
-  const cls = warn ? "text-status-down" : muted ? "text-muted-foreground" : "";
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-4 gap-2 mt-1.5 text-xs items-center">
-      <div className="text-muted-foreground">{label}</div>
-      <div className={`num font-semibold ${cls}`}>{a}</div>
-      <div className={`num font-semibold ${cls}`}>{b}</div>
-      <div className={`num font-semibold ${cls}`}>{c}</div>
+    <div className="space-y-1.5">
+      <Label className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</Label>
+      {children}
     </div>
+  );
+}
+
+function TallyRow({ label, a, b, c, muted, warn }: { label: string; a: number; b: number; c: number; muted?: boolean; warn?: boolean }) {
+  const cls = warn ? "text-status-down" : muted ? "text-muted-foreground" : "text-foreground";
+  return (
+    <tr>
+      <td className="text-muted-foreground">{label}</td>
+      <td className={`num font-semibold text-right tabular-nums ${cls}`}>{a}</td>
+      <td className={`num font-semibold text-right tabular-nums ${cls}`}>{b}</td>
+      <td className={`num font-semibold text-right tabular-nums ${cls}`}>{c}</td>
+    </tr>
   );
 }
 
