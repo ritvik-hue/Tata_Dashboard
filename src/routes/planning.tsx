@@ -72,6 +72,9 @@ function PlanningPage() {
   const openPlan = openId ? PLAN.find((p) => p.id === openId) ?? null : null;
   const t = themeFor(plantProduct);
 
+  if (loading) return <PageSkeleton kpis={0} rows={6} />;
+
+
   return (
     <div className="p-6 space-y-5">
       {/* Header + filters */}
