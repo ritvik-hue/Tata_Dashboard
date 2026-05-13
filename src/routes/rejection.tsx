@@ -137,6 +137,8 @@ function RejectionPage() {
     toast.success(`${ev.rejected} units logged · ${ev.reason}`);
   };
 
+  if (initialLoading) return <PageSkeleton kpis={0} rows={6} />;
+
   return (
     <div className="p-6 space-y-6">
       <div>
