@@ -1,83 +1,348 @@
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { LINES, PLAN, lineById } from "@/lib/mock-data";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { StatusPill } from "@/components/StatusPill";
+import { PLANTS, LINES, PLAN, BPRS, MACHINES, lineById, machineById } from "@/lib/mock-data";
+import type { PlanItem } from "@/lib/mock-data";
+import { Calendar, Clock, Factory, Package, Layers, Gauge, Plus, ChevronRight, CircleCheck, CircleAlert, PlayCircle, XCircle, CheckCircle2, Hourglass } from "lucide-react";
 
 export const Route = createFileRoute("/planning")({
-  head: () => ({ meta: [{ title: "Planning — FMCG MES" }] }),
+  head: () => ({ meta: [{ title: "Production Planning — FMCG MES" }] }),
   component: PlanningPage,
 });
 
-function fmt(t: string) { return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+const PRODUCT_THEME: Record<string, { ring: string; bg: string; chip: string; text: string }> = {
+  "Soap":          { ring: "ring-[oklch(0.72_0.14_200)]/40", bg: "bg-[oklch(0.72_0.14_200)]/5",  chip: "bg-[oklch(0.72_0.14_200)]/15 text-[oklch(0.78_0.14_200)] border-[oklch(0.72_0.14_200)]/30", text: "text-[oklch(0.78_0.14_200)]" },
+  "Beverages":     { ring: "ring-[oklch(0.7_0.18_25)]/40",  bg: "bg-[oklch(0.7_0.18_25)]/5",   chip: "bg-[oklch(0.7_0.18_25)]/15 text-[oklch(0.78_0.18_25)] border-[oklch(0.7_0.18_25)]/30",  text: "text-[oklch(0.78_0.18_25)]" },
+  "Cookies":       { ring: "ring-[oklch(0.72_0.14_70)]/40",  bg: "bg-[oklch(0.72_0.14_70)]/5",  chip: "bg-[oklch(0.72_0.14_70)]/15 text-[oklch(0.82_0.14_70)] border-[oklch(0.72_0.14_70)]/30",  text: "text-[oklch(0.82_0.14_70)]" },
+  "Masala":        { ring: "ring-[oklch(0.65_0.2_30)]/40",   bg: "bg-[oklch(0.65_0.2_30)]/5",   chip: "bg-[oklch(0.65_0.2_30)]/15 text-[oklch(0.78_0.2_30)] border-[oklch(0.65_0.2_30)]/30",   text: "text-[oklch(0.78_0.2_30)]" },
+  "Packet Juices": { ring: "ring-[oklch(0.75_0.18_140)]/40", bg: "bg-[oklch(0.75_0.18_140)]/5", chip: "bg-[oklch(0.75_0.18_140)]/15 text-[oklch(0.8_0.18_140)] border-[oklch(0.75_0.18_140)]/30", text: "text-[oklch(0.8_0.18_140)]" },
+};
+const themeFor = (p: string) => PRODUCT_THEME[p] ?? { ring: "ring-border", bg: "bg-card", chip: "bg-muted text-foreground border-border", text: "text-foreground" };
+
+const COLUMNS: { key: PlanItem["status"] | "active+delayed"; label: string; icon: React.ReactNode; tone: string; match: (p: PlanItem) => boolean }[] = [
+  { key: "active+delayed", label: "Active",    icon: <PlayCircle className="size-5" />,   tone: "text-status-running", match: (p) => p.status === "active" || p.status === "delayed" },
+  { key: "scheduled",      label: "Upcoming",  icon: <Hourglass className="size-5" />,    tone: "text-status-warning", match: (p) => p.status === "scheduled" },
+  { key: "aborted",        label: "Aborted",   icon: <XCircle className="size-5" />,      tone: "text-status-down",    match: (p) => p.status === "aborted" },
+  { key: "completed",      label: "Completed", icon: <CheckCircle2 className="size-5" />, tone: "text-primary",         match: (p) => p.status === "completed" },
+];
+
+function fmt(t?: string) {
+  if (!t) return "—";
+  const d = new Date(t);
+  return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
 
 function PlanningPage() {
+  const [plantId, setPlantId] = useState(PLANTS[0].id);
+  const [lineId, setLineId] = useState<string>("all");
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  const plantLines = useMemo(() => LINES.filter((l) => l.plantId === plantId), [plantId]);
+  const filtered = useMemo(() => {
+    return PLAN.filter((p) => {
+      const line = lineById(p.lineId);
+      if (!line || line.plantId !== plantId) return false;
+      if (lineId !== "all" && p.lineId !== lineId) return false;
+      return true;
+    });
+  }, [plantId, lineId]);
+
+  const openPlan = openId ? PLAN.find((p) => p.id === openId) ?? null : null;
+
   return (
-    <div className="p-6 space-y-6">
-      <Header />
-      <div className="grid gap-4">
-        {LINES.map((line) => {
-          const items = PLAN.filter((p) => p.lineId === line.id);
+    <div className="p-6 space-y-5">
+      {/* Header + filters */}
+      <div className="flex items-end justify-between flex-wrap gap-3">
+        <div>
+          <div className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Data Logger</div>
+          <h1 className="text-2xl font-semibold tracking-tight mt-1">Production Planning</h1>
+          <p className="text-sm text-muted-foreground mt-1">Kanban view · plans synced from SAP · click a card for plan performance</p>
+        </div>
+        <Button size="sm" className="gap-1.5"><Plus className="size-4" /> Add Order</Button>
+      </div>
+
+      <Card className="bg-surface border-border">
+        <CardContent className="py-3 flex flex-wrap items-end gap-3">
+          <Filter label="Plant">
+            <Select value={plantId} onValueChange={(v) => { setPlantId(v); setLineId("all"); }}>
+              <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+              <SelectContent>{PLANTS.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
+            </Select>
+          </Filter>
+          <Filter label="Line">
+            <Select value={lineId} onValueChange={setLineId}>
+              <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Lines</SelectItem>
+                {plantLines.map((l) => <SelectItem key={l.id} value={l.id}>{l.name} · {l.product}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Filter>
+          <Filter label="Date">
+            <div className="h-9 px-3 rounded-md border border-border bg-background flex items-center gap-2 text-sm text-muted-foreground">
+              <Calendar className="size-4" /> Today · {new Date().toLocaleDateString()}
+            </div>
+          </Filter>
+          <div className="flex-1" />
+          <div className="text-xs text-muted-foreground flex items-center gap-2">
+            <Factory className="size-3.5" /> {plantLines.length} lines · {filtered.length} plans
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* KPI strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {COLUMNS.map((c) => {
+          const n = filtered.filter(c.match).length;
           return (
-            <Card key={line.id} className="bg-surface">
-              <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
+            <Card key={c.key} className="bg-surface border-border">
+              <CardContent className="py-4 flex items-center gap-3">
+                <div className={`size-10 rounded-lg bg-muted/40 flex items-center justify-center ${c.tone}`}>{c.icon}</div>
                 <div>
-                  <CardTitle className="text-sm">{line.name}</CardTitle>
-                  <div className="text-xs text-muted-foreground">{line.product} · {items.length} batches today</div>
-                </div>
-                <div className="text-xs text-muted-foreground">SAP synced · {new Date().toLocaleTimeString()}</div>
-              </CardHeader>
-              <CardContent>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                      <tr className="border-b border-border">
-                        <th className="text-left py-2 font-medium">Batch</th>
-                        <th className="text-left py-2 font-medium">SKU</th>
-                        <th className="text-right py-2 font-medium">Target</th>
-                        <th className="text-right py-2 font-medium">Actual</th>
-                        <th className="py-2 font-medium w-48">Progress</th>
-                        <th className="text-left py-2 font-medium">ST → ET</th>
-                        <th className="text-left py-2 font-medium">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {items.map((p) => {
-                        const pct = Math.min(100, Math.round((p.actualQty / p.targetQty) * 100));
-                        const tone = p.status === "active" ? "bg-status-running/15 text-status-running border-status-running/30"
-                          : p.status === "delayed" ? "bg-status-down/15 text-status-down border-status-down/30"
-                          : p.status === "completed" ? "bg-primary/15 text-primary border-primary/30"
-                          : "bg-status-idle/15 text-status-idle border-status-idle/30";
-                        return (
-                          <tr key={p.id} className="border-b border-border/60 last:border-0">
-                            <td className="py-2.5 mono text-xs">{p.batchNo}</td>
-                            <td className="py-2.5"><div className="font-medium">{p.skuName}</div><div className="text-[11px] text-muted-foreground mono">{p.sku}</div></td>
-                            <td className="py-2.5 text-right num">{p.targetQty.toLocaleString()}</td>
-                            <td className="py-2.5 text-right num">{p.actualQty.toLocaleString()}</td>
-                            <td className="py-2.5"><div className="flex items-center gap-2"><Progress value={pct} className="h-1.5" /><span className="num text-xs w-10 text-right">{pct}%</span></div></td>
-                            <td className="py-2.5 mono text-xs">{fmt(p.startTime)} → {fmt(p.endTime)}</td>
-                            <td className="py-2.5"><Badge variant="outline" className={`${tone} uppercase text-[10px] tracking-wider`}>{p.status}</Badge></td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                  <div className="num text-2xl font-semibold leading-none">{n}</div>
+                  <div className="text-xs text-muted-foreground mt-1">{c.label} Plans</div>
                 </div>
               </CardContent>
             </Card>
           );
         })}
       </div>
+
+      {/* Kanban */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        {COLUMNS.map((col) => {
+          const items = filtered.filter(col.match);
+          return (
+            <div key={col.key} className="rounded-lg border border-border bg-muted/20 p-3 flex flex-col min-h-[400px]">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className={`${col.tone} border-current uppercase tracking-wider text-[10px]`}>{col.label}</Badge>
+                  <span className="num text-xs text-muted-foreground">({items.length})</span>
+                </div>
+              </div>
+              <div className="space-y-2.5 flex-1">
+                {items.length === 0 && (
+                  <div className="text-xs text-muted-foreground/70 italic text-center py-8 border border-dashed border-border rounded-md">No plans</div>
+                )}
+                {items.map((p) => <PlanCard key={p.id} plan={p} onClick={() => setOpenId(p.id)} />)}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <Sheet open={!!openPlan} onOpenChange={(o) => !o && setOpenId(null)}>
+        <SheetContent className="w-full sm:max-w-xl overflow-y-auto p-0">
+          {openPlan && <PlanDetail plan={openPlan} />}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
 
-function Header() {
+function Filter({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function PlanCard({ plan, onClick }: { plan: PlanItem; onClick: () => void }) {
+  const line = lineById(plan.lineId);
+  const product = line?.product ?? "";
+  const t = themeFor(product);
+  const pct = plan.targetQty ? Math.min(100, Math.round((plan.actualQty / plan.targetQty) * 100)) : 0;
+  const rejPct = plan.actualQty ? Math.min(100 - pct, Math.round((plan.rejectedQty / plan.targetQty) * 100)) : 0;
+
+  return (
+    <button
+      onClick={onClick}
+      className={`w-full text-left rounded-md border border-border bg-card hover:border-primary/50 transition p-3 ring-1 ${t.ring} ${t.bg}`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-semibold mono text-sm">{plan.batchNo}</div>
+          <div className="text-xs text-muted-foreground truncate mt-0.5">{plan.skuName}</div>
+        </div>
+        <Badge variant="outline" className={`${t.chip} text-[10px] uppercase tracking-wider shrink-0`}>{product}</Badge>
+      </div>
+
+      <div className="mt-2.5 space-y-1 text-xs">
+        <Row icon={<Factory className="size-3" />} k="Line" v={line?.name ?? ""} />
+        <Row icon={<Layers className="size-3" />} k="Mould" v={plan.mould ?? "—"} />
+        <Row icon={<Calendar className="size-3" />} k="Sched" v={fmt(plan.scheduleStart)} mono />
+        {plan.actualStart && <Row icon={<Clock className="size-3" />} k="Actual" v={fmt(plan.actualStart)} mono />}
+        <Row icon={<Package className="size-3" />} k="Target" v={plan.targetQty.toLocaleString()} mono />
+      </div>
+
+      {(plan.status === "active" || plan.status === "delayed" || plan.status === "completed" || plan.status === "aborted") && (
+        <div className="mt-3">
+          <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-1">
+            <span>Progress</span>
+            <span className="num">{plan.actualQty.toLocaleString()} / {plan.targetQty.toLocaleString()}</span>
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden flex">
+            <div className="bg-status-running h-full" style={{ width: `${pct - rejPct}%` }} />
+            <div className="bg-status-down h-full" style={{ width: `${rejPct}%` }} />
+          </div>
+        </div>
+      )}
+    </button>
+  );
+}
+
+function Row({ icon, k, v, mono }: { icon: React.ReactNode; k: string; v: string; mono?: boolean }) {
+  return (
+    <div className="flex items-center gap-1.5 text-muted-foreground">
+      <span className="opacity-70">{icon}</span>
+      <span className="text-foreground/80">{k}:</span>
+      <span className={`text-foreground ${mono ? "mono" : ""}`}>{v}</span>
+    </div>
+  );
+}
+
+function PlanDetail({ plan }: { plan: PlanItem }) {
+  const line = lineById(plan.lineId);
+  const t = themeFor(line?.product ?? "");
+  const bpr = BPRS.find((b) => b.lineId === plan.lineId);
+  const machines = MACHINES.filter((m) => m.lineId === plan.lineId);
+
+  return (
+    <>
+      <SheetHeader className={`px-5 py-4 border-b border-border ${t.bg}`}>
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <SheetTitle className="text-base flex items-center gap-2">
+              Plan Details
+              <Badge variant="outline" className={`${t.chip} text-[10px] uppercase tracking-wider`}>{line?.product}</Badge>
+            </SheetTitle>
+            <SheetDescription className="mt-1 mono text-xs">{plan.batchNo} — {plan.machineName}</SheetDescription>
+          </div>
+          <Badge variant="outline" className="uppercase text-[10px] tracking-wider">{plan.status}</Badge>
+        </div>
+      </SheetHeader>
+
+      <Tabs defaultValue="performance" className="px-5 pt-4">
+        <TabsList className="grid grid-cols-2 w-full">
+          <TabsTrigger value="performance"><Gauge className="size-4 mr-1.5" /> Performance</TabsTrigger>
+          <TabsTrigger value="timeline"><ChevronRight className="size-4 mr-1.5" /> Timeline (BPR)</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="performance" className="space-y-5 pt-4 pb-8">
+          <Section title="OEE Overview">
+            <div className="grid grid-cols-4 gap-2">
+              <Donut label="OEE" value={plan.oee} accent="text-primary" />
+              <Donut label="Avail." value={plan.availability} accent="text-status-running" />
+              <Donut label="Perf." value={plan.performance} accent="text-status-warning" />
+              <Donut label="Quality" value={plan.quality} accent="text-accent" />
+            </div>
+          </Section>
+
+          <Section title="Production">
+            <Stat k="Target Qty" v={plan.targetQty.toLocaleString()} accent={t.text} />
+            <Stat k="Actual Qty" v={plan.actualQty.toLocaleString()} />
+            <Stat k="Rejected Qty" v={plan.rejectedQty.toLocaleString()} accent="text-status-down" />
+            <Stat k="Cycle Time" v={`${plan.cycleTime} sec`} />
+            <Stat k="Ideal Cycle Time" v={`${plan.idealCycleTime} sec`} />
+          </Section>
+
+          <Section title="Time">
+            <Stat k="Available Hours" v={`${plan.availableHours.toFixed(1)} hrs`} accent={t.text} />
+            <Stat k="Production Hours" v={`${plan.productionHours.toFixed(1)} hrs`} />
+            <Stat k="Downtime" v={`${plan.downtime.toFixed(1)} hrs`} accent="text-status-down" />
+          </Section>
+
+          <Section title="Energy">
+            <Stat k="Energy / Ton" v={`${plan.energyPerTon} kWh`} accent={t.text} />
+          </Section>
+        </TabsContent>
+
+        <TabsContent value="timeline" className="space-y-4 pt-4 pb-8">
+          <Section title="Line Flow">
+            <div className="flex items-stretch gap-1.5 overflow-x-auto pb-2 -mx-1 px-1">
+              {machines.map((m, i) => (
+                <div key={m.id} className="flex items-center gap-1.5 shrink-0">
+                  <div className="w-32 rounded-md border border-border bg-card p-2">
+                    <div className="text-[9px] uppercase tracking-wider text-muted-foreground">Step {i + 1}</div>
+                    <div className="text-xs font-medium leading-tight mt-0.5 line-clamp-2">{m.name}</div>
+                    <div className="mt-1.5"><StatusPill status={m.status} /></div>
+                  </div>
+                  {i < machines.length - 1 && <ChevronRight className="size-3 text-muted-foreground shrink-0" />}
+                </div>
+              ))}
+            </div>
+          </Section>
+
+          {bpr && (
+            <Section title="BPR Step Register · CCP Sign-off">
+              <div className="space-y-1.5">
+                {bpr.steps.map((s) => (
+                  <div key={s.step} className="flex items-center justify-between gap-3 rounded-md border border-border bg-card px-3 py-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="mono text-xs text-muted-foreground w-5">{s.step}</span>
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium truncate">{s.process}</div>
+                        <div className="text-[11px] text-muted-foreground truncate">{s.checked} · {s.spec}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {s.ccp && <Badge variant="outline" className="bg-accent/10 text-accent border-accent/30 text-[10px]">CCP</Badge>}
+                      {s.status === "ok" && <CircleCheck className="size-4 text-status-running" />}
+                      {s.status === "pending" && <Clock className="size-4 text-muted-foreground" />}
+                      {s.status === "alert" && <CircleAlert className="size-4 text-status-down" />}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Section>
+          )}
+        </TabsContent>
+      </Tabs>
+    </>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Data Logger</div>
-      <h1 className="text-2xl font-semibold tracking-tight mt-1">Production Planning</h1>
-      <p className="text-sm text-muted-foreground mt-1">Active and scheduled batches per line · SKU details synced from SAP</p>
+      <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground mb-2 pb-1 border-b border-border">{title}</div>
+      <div className="space-y-1">{children}</div>
+    </div>
+  );
+}
+
+function Stat({ k, v, accent }: { k: string; v: string; accent?: string }) {
+  return (
+    <div className="flex items-center justify-between text-sm py-1.5">
+      <span className="text-muted-foreground">{k}</span>
+      <span className={`mono font-semibold ${accent ?? "text-foreground"}`}>{v}</span>
+    </div>
+  );
+}
+
+function Donut({ label, value, accent }: { label: string; value: number; accent: string }) {
+  const pct = Math.round(value * 100);
+  const r = 22;
+  const c = 2 * Math.PI * r;
+  const dash = (pct / 100) * c;
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <div className="relative size-14">
+        <svg viewBox="0 0 56 56" className="-rotate-90">
+          <circle cx="28" cy="28" r={r} fill="none" stroke="currentColor" strokeWidth="4" className="text-muted/40" />
+          <circle cx="28" cy="28" r={r} fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${dash} ${c - dash}`} className={accent} />
+        </svg>
+        <div className={`absolute inset-0 grid place-items-center mono text-[11px] font-semibold ${accent}`}>{pct}%</div>
+      </div>
+      <span className="text-[10px] text-muted-foreground uppercase tracking-wider">{label}</span>
     </div>
   );
 }
