@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { LINES, MACHINES, oeeBy, trendData, downtimePareto, lineById, machineById } from "@/lib/mock-data";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line, Legend } from "recharts";
 import { Lightbulb, TrendingDown, TrendingUp, Activity, ArrowDown, ArrowUp } from "lucide-react";
+import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 
 export const Route = createFileRoute("/production")({
   head: () => ({ meta: [{ title: "Production Analysis — FMCG MES" }] }),
