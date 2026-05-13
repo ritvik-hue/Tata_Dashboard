@@ -21,8 +21,14 @@ export interface RejectionEvent {
 }
 export interface PlanItem {
   id: string; lineId: string; sku: string; skuName: string; batchNo: string;
-  targetQty: number; actualQty: number; startTime: string; endTime: string;
-  status: "scheduled" | "active" | "completed" | "delayed";
+  targetQty: number; actualQty: number; rejectedQty: number; startTime: string; endTime: string;
+  scheduleStart: string; actualStart?: string; estCompletion?: string;
+  machineName: string; mould?: string;
+  status: "scheduled" | "active" | "completed" | "delayed" | "aborted";
+  oee: number; availability: number; performance: number; quality: number;
+  cycleTime: number; idealCycleTime: number;
+  availableHours: number; productionHours: number; downtime: number;
+  energyPerTon: number;
 }
 export interface BPRStep {
   step: number; process: string; cat: string; ccp: boolean;
@@ -120,14 +126,33 @@ export const REJECTION_EVENTS: RejectionEvent[] = [
   { id: "R7", machineId: "M5", time: ago(240), qty: 22, reason: "Overweight", category: "rework", stage: "Check Weigher", loggedBy: "R. Kumar" },
 ];
 
+const mkPlan = (
+  o: Partial<PlanItem> & { id: string; lineId: string; sku: string; skuName: string; batchNo: string; targetQty: number; actualQty: number; startTime: string; endTime: string; status: PlanItem["status"]; machineName: string; }
+): PlanItem => ({
+  rejectedQty: Math.round(o.actualQty * 0.01),
+  scheduleStart: o.startTime,
+  actualStart: o.status === "scheduled" ? undefined : o.startTime,
+  estCompletion: o.status === "active" || o.status === "delayed" ? o.endTime : undefined,
+  mould: "Mould 1",
+  oee: 0.72, availability: 0.88, performance: 0.85, quality: 0.96,
+  cycleTime: 6.5, idealCycleTime: 5.8,
+  availableHours: 8, productionHours: 6.4, downtime: 0.6,
+  energyPerTon: 132.4,
+  ...o,
+});
+
 export const PLAN: PlanItem[] = [
-  { id: "PL1", lineId: "L1", sku: "SOAP-LAV-100", skuName: "Lavender Bath Soap 100g", batchNo: "B240513-01", targetQty: 12000, actualQty: 7820, startTime: ago(360), endTime: new Date(now + 90*60_000).toISOString(), status: "active" },
-  { id: "PL2", lineId: "L2", sku: "BEV-COLA-300", skuName: "Cola 300ml PET", batchNo: "B240513-02", targetQty: 18000, actualQty: 12400, startTime: ago(280), endTime: new Date(now + 120*60_000).toISOString(), status: "active" },
-  { id: "PL3", lineId: "L3", sku: "CKE-CHOC-75", skuName: "Choco Chip Cookies 75g", batchNo: "B240513-03", targetQty: 9000, actualQty: 6300, startTime: ago(240), endTime: new Date(now + 60*60_000).toISOString(), status: "active" },
-  { id: "PL4", lineId: "L4", sku: "MAS-GAR-50", skuName: "Garam Masala 50g", batchNo: "B240513-04", targetQty: 15000, actualQty: 4200, startTime: ago(180), endTime: new Date(now + 220*60_000).toISOString(), status: "delayed" },
-  { id: "PL5", lineId: "L5", sku: "JUI-MNG-200", skuName: "Mango Nectar 200ml Tetra", batchNo: "B240513-05", targetQty: 20000, actualQty: 14200, startTime: ago(300), endTime: new Date(now + 80*60_000).toISOString(), status: "active" },
-  { id: "PL6", lineId: "L1", sku: "SOAP-ROSE-100", skuName: "Rose Bath Soap 100g", batchNo: "B240513-06", targetQty: 12000, actualQty: 0, startTime: new Date(now + 120*60_000).toISOString(), endTime: new Date(now + 480*60_000).toISOString(), status: "scheduled" },
-  { id: "PL7", lineId: "L3", sku: "CKE-OAT-75", skuName: "Oat Cookies 75g", batchNo: "B240513-07", targetQty: 9000, actualQty: 0, startTime: new Date(now + 90*60_000).toISOString(), endTime: new Date(now + 380*60_000).toISOString(), status: "scheduled" },
+  mkPlan({ id: "PL1", lineId: "L1", sku: "SOAP-LAV-100", skuName: "Lavender Bath Soap 100g", batchNo: "B240513-01", targetQty: 12000, actualQty: 7820, startTime: ago(360), endTime: new Date(now + 90*60_000).toISOString(), status: "active", machineName: "Soap Line 1", mould: "Mould 1", oee: 0.78, availability: 0.92, performance: 0.91, quality: 0.97 }),
+  mkPlan({ id: "PL2", lineId: "L2", sku: "BEV-COLA-300", skuName: "Cola 300ml PET", batchNo: "B240513-02", targetQty: 18000, actualQty: 12400, startTime: ago(280), endTime: new Date(now + 120*60_000).toISOString(), status: "active", machineName: "Beverage Line 1", mould: "Mould 2", oee: 0.83 }),
+  mkPlan({ id: "PL3", lineId: "L3", sku: "CKE-CHOC-75", skuName: "Choco Chip Cookies 75g", batchNo: "B240513-03", targetQty: 9000, actualQty: 6300, startTime: ago(240), endTime: new Date(now + 60*60_000).toISOString(), status: "active", machineName: "Cookie Line 1", mould: "Mould 1" }),
+  mkPlan({ id: "PL4", lineId: "L4", sku: "MAS-GAR-50", skuName: "Garam Masala 50g", batchNo: "B240513-04", targetQty: 15000, actualQty: 4200, startTime: ago(180), endTime: new Date(now + 220*60_000).toISOString(), status: "delayed", machineName: "Masala Line 1", mould: "Mould 3", oee: 0.54, availability: 0.71 }),
+  mkPlan({ id: "PL5", lineId: "L5", sku: "JUI-MNG-200", skuName: "Mango Nectar 200ml Tetra", batchNo: "B240513-05", targetQty: 20000, actualQty: 14200, startTime: ago(300), endTime: new Date(now + 80*60_000).toISOString(), status: "active", machineName: "Juice Line 1", mould: "Mould 2", oee: 0.86 }),
+  mkPlan({ id: "PL6", lineId: "L1", sku: "SOAP-ROSE-100", skuName: "Rose Bath Soap 100g", batchNo: "B240513-06", targetQty: 12000, actualQty: 0, startTime: new Date(now + 120*60_000).toISOString(), endTime: new Date(now + 480*60_000).toISOString(), status: "scheduled", machineName: "Soap Line 1" }),
+  mkPlan({ id: "PL7", lineId: "L3", sku: "CKE-OAT-75", skuName: "Oat Cookies 75g", batchNo: "B240513-07", targetQty: 9000, actualQty: 0, startTime: new Date(now + 90*60_000).toISOString(), endTime: new Date(now + 380*60_000).toISOString(), status: "scheduled", machineName: "Cookie Line 1", mould: "Mould 2" }),
+  mkPlan({ id: "PL8", lineId: "L2", sku: "BEV-LEM-300", skuName: "Lemon Soda 300ml PET", batchNo: "B240513-08", targetQty: 18000, actualQty: 0, startTime: new Date(now + 200*60_000).toISOString(), endTime: new Date(now + 540*60_000).toISOString(), status: "scheduled", machineName: "Beverage Line 1" }),
+  mkPlan({ id: "PL9", lineId: "L4", sku: "MAS-CHA-50", skuName: "Chai Masala 50g", batchNo: "B240513-09", targetQty: 12000, actualQty: 3200, startTime: ago(420), endTime: ago(60), status: "aborted", machineName: "Masala Line 1", mould: "Mould 1", oee: 0.31, availability: 0.45 }),
+  mkPlan({ id: "PL10", lineId: "L1", sku: "SOAP-NEEM-100", skuName: "Neem Bath Soap 100g", batchNo: "B240512-11", targetQty: 12000, actualQty: 12000, startTime: ago(900), endTime: ago(540), status: "completed", machineName: "Soap Line 1", oee: 0.88, availability: 0.95, performance: 0.94, quality: 0.99 }),
+  mkPlan({ id: "PL11", lineId: "L3", sku: "CKE-BUTTER-75", skuName: "Butter Cookies 75g", batchNo: "B240512-12", targetQty: 9000, actualQty: 9000, startTime: ago(820), endTime: ago(420), status: "completed", machineName: "Cookie Line 1", mould: "Mould 3", oee: 0.85 }),
 ];
 
 export const BPRS: BPR[] = LINES.map((line, i) => {
