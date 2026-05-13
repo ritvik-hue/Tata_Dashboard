@@ -172,11 +172,11 @@ function PlanningPage() {
         })}
       </div>
 
-      <Sheet open={!!openPlan} onOpenChange={(o) => !o && setOpenId(null)}>
-        <SheetContent className="w-full sm:max-w-xl overflow-y-auto p-0">
+      <Dialog open={!!openPlan} onOpenChange={(o) => !o && setOpenId(null)}>
+        <DialogContent className="max-w-[min(1100px,95vw)] p-0 gap-0 overflow-hidden">
           {openPlan && <PlanDetail plan={openPlan} />}
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
