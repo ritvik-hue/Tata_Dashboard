@@ -240,10 +240,11 @@ function RejectionPage() {
                 </tr>
               </thead>
               <tbody>
-                {events.length === 0 && (
+                {loadingEvents && <TableRowsSkeleton rows={6} />}
+                {!loadingEvents && events.length === 0 && (
                   <tr><td colSpan={9} className="py-10 text-center text-muted-foreground text-sm">Select a machine to view production events.</td></tr>
                 )}
-                {events.map((e, idx) => {
+                {!loadingEvents && events.map((e, idx) => {
                   const isExp = expanded === e.id;
                   const filled = e.rejected > 0 && !!e.reason;
                   return (
