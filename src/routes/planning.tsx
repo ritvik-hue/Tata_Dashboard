@@ -696,12 +696,13 @@ function PlanTimeline({ plan }: { plan: PlanItem }) {
               <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm bg-status-down inline-block" /> Down</span>
             </div>
           </div>
-          <div className="flex items-stretch gap-1.5 h-32">
+          <ChartScale max={60} unit="m" height={128}>
             {series.map((s) => {
               const runH = (s.runMin / 60) * 100;
               const downH = (s.downMin / 60) * 100;
               return (
-                <div key={s.hour} className="flex-1 flex flex-col items-center justify-end gap-1 group h-full">
+                <div key={s.hour} className="flex-1 flex flex-col items-center justify-end gap-1 group h-full min-w-0">
+                  <span className="text-[9px] mono text-status-down font-semibold">{s.downMin}m</span>
                   <div className="w-full flex flex-col justify-end h-full" title={`H${s.hour + 1}: ${s.downMin} min down`}>
                     <div className="bg-status-down rounded-t-sm" style={{ height: `${downH}%` }} />
                     <div className="bg-status-running" style={{ height: `${runH}%` }} />
@@ -710,7 +711,7 @@ function PlanTimeline({ plan }: { plan: PlanItem }) {
                 </div>
               );
             })}
-          </div>
+          </ChartScale>
         </div>
       </Section>
     </div>
