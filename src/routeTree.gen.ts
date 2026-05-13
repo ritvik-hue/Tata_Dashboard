@@ -10,8 +10,12 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as RejectionRouteImport } from './routes/rejection'
+import { Route as QualityRouteImport } from './routes/quality'
+import { Route as ProductionRouteImport } from './routes/production'
 import { Route as PlanningRouteImport } from './routes/planning'
+import { Route as MaintenanceRouteImport } from './routes/maintenance'
 import { Route as DowntimeRouteImport } from './routes/downtime'
+import { Route as BprRouteImport } from './routes/bpr'
 import { Route as IndexRouteImport } from './routes/index'
 
 const RejectionRoute = RejectionRouteImport.update({
@@ -19,14 +23,34 @@ const RejectionRoute = RejectionRouteImport.update({
   path: '/rejection',
   getParentRoute: () => rootRouteImport,
 } as any)
+const QualityRoute = QualityRouteImport.update({
+  id: '/quality',
+  path: '/quality',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProductionRoute = ProductionRouteImport.update({
+  id: '/production',
+  path: '/production',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PlanningRoute = PlanningRouteImport.update({
   id: '/planning',
   path: '/planning',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MaintenanceRoute = MaintenanceRouteImport.update({
+  id: '/maintenance',
+  path: '/maintenance',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DowntimeRoute = DowntimeRouteImport.update({
   id: '/downtime',
   path: '/downtime',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BprRoute = BprRouteImport.update({
+  id: '/bpr',
+  path: '/bpr',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -37,35 +61,76 @@ const IndexRoute = IndexRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/bpr': typeof BprRoute
   '/downtime': typeof DowntimeRoute
+  '/maintenance': typeof MaintenanceRoute
   '/planning': typeof PlanningRoute
+  '/production': typeof ProductionRoute
+  '/quality': typeof QualityRoute
   '/rejection': typeof RejectionRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/bpr': typeof BprRoute
   '/downtime': typeof DowntimeRoute
+  '/maintenance': typeof MaintenanceRoute
   '/planning': typeof PlanningRoute
+  '/production': typeof ProductionRoute
+  '/quality': typeof QualityRoute
   '/rejection': typeof RejectionRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/bpr': typeof BprRoute
   '/downtime': typeof DowntimeRoute
+  '/maintenance': typeof MaintenanceRoute
   '/planning': typeof PlanningRoute
+  '/production': typeof ProductionRoute
+  '/quality': typeof QualityRoute
   '/rejection': typeof RejectionRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/downtime' | '/planning' | '/rejection'
+  fullPaths:
+    | '/'
+    | '/bpr'
+    | '/downtime'
+    | '/maintenance'
+    | '/planning'
+    | '/production'
+    | '/quality'
+    | '/rejection'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/downtime' | '/planning' | '/rejection'
-  id: '__root__' | '/' | '/downtime' | '/planning' | '/rejection'
+  to:
+    | '/'
+    | '/bpr'
+    | '/downtime'
+    | '/maintenance'
+    | '/planning'
+    | '/production'
+    | '/quality'
+    | '/rejection'
+  id:
+    | '__root__'
+    | '/'
+    | '/bpr'
+    | '/downtime'
+    | '/maintenance'
+    | '/planning'
+    | '/production'
+    | '/quality'
+    | '/rejection'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  BprRoute: typeof BprRoute
   DowntimeRoute: typeof DowntimeRoute
+  MaintenanceRoute: typeof MaintenanceRoute
   PlanningRoute: typeof PlanningRoute
+  ProductionRoute: typeof ProductionRoute
+  QualityRoute: typeof QualityRoute
   RejectionRoute: typeof RejectionRoute
 }
 
@@ -78,6 +143,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RejectionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/quality': {
+      id: '/quality'
+      path: '/quality'
+      fullPath: '/quality'
+      preLoaderRoute: typeof QualityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/production': {
+      id: '/production'
+      path: '/production'
+      fullPath: '/production'
+      preLoaderRoute: typeof ProductionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/planning': {
       id: '/planning'
       path: '/planning'
@@ -85,11 +164,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlanningRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/maintenance': {
+      id: '/maintenance'
+      path: '/maintenance'
+      fullPath: '/maintenance'
+      preLoaderRoute: typeof MaintenanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/downtime': {
       id: '/downtime'
       path: '/downtime'
       fullPath: '/downtime'
       preLoaderRoute: typeof DowntimeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bpr': {
+      id: '/bpr'
+      path: '/bpr'
+      fullPath: '/bpr'
+      preLoaderRoute: typeof BprRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -104,8 +197,12 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  BprRoute: BprRoute,
   DowntimeRoute: DowntimeRoute,
+  MaintenanceRoute: MaintenanceRoute,
   PlanningRoute: PlanningRoute,
+  ProductionRoute: ProductionRoute,
+  QualityRoute: QualityRoute,
   RejectionRoute: RejectionRoute,
 }
 export const routeTree = rootRouteImport

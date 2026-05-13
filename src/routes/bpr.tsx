@@ -199,12 +199,12 @@ function MachineTimeline({ machineId, bprId, onBack }: { machineId: string; bprI
   const m = machineById(machineId);
   if (!m) return null;
   const events = [
-    { t: "06:00", type: "Start", desc: "Operator login · setpoints loaded", tone: "running" },
-    { t: "06:42", type: "Param", desc: "Temp 92°C · within spec", tone: "running" },
-    { t: "07:15", type: "Alert", desc: "Vibration high — auto-cleared in 3 min", tone: "warning" },
-    { t: "08:30", type: "Reject", desc: "Check weigher reject 0.4%", tone: "warning" },
-    { t: "09:10", type: "Stop",  desc: "Planned changeover handover", tone: "changeover" },
-    { t: "09:35", type: "Start", desc: "New SKU run begins", tone: "running" },
+    { t: "06:00", type: "Start", desc: "Operator login · setpoints loaded", tone: "bg-status-running" },
+    { t: "06:42", type: "Param", desc: "Temp 92°C · within spec", tone: "bg-status-running" },
+    { t: "07:15", type: "Alert", desc: "Vibration high — auto-cleared in 3 min", tone: "bg-status-warning" },
+    { t: "08:30", type: "Reject", desc: "Check weigher reject 0.4%", tone: "bg-status-warning" },
+    { t: "09:10", type: "Stop",  desc: "Planned changeover handover", tone: "bg-status-changeover" },
+    { t: "09:35", type: "Start", desc: "New SKU run begins", tone: "bg-status-running" },
   ];
   return (
     <div className="p-6 space-y-4">
@@ -248,7 +248,7 @@ function MachineTimeline({ machineId, bprId, onBack }: { machineId: string; bprI
           <ol className="relative border-l border-border ml-3 space-y-4 pt-2">
             {events.map((e, i) => (
               <li key={i} className="ml-4">
-                <span className={`absolute -left-1.5 size-3 rounded-full bg-status-${e.tone} ring-4 ring-background`} />
+                <span className={`absolute -left-1.5 size-3 rounded-full ${e.tone} ring-4 ring-background`} />
                 <div className="flex items-baseline gap-3">
                   <span className="mono text-xs text-muted-foreground w-12">{e.t}</span>
                   <span className="text-[10px] uppercase tracking-wider text-muted-foreground">{e.type}</span>
