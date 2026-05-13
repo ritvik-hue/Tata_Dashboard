@@ -13,6 +13,7 @@ export const Route = createFileRoute("/quality")({
 });
 
 function QualityPage() {
+  const loading = useInitialLoad(500);
   const par = rejectionPareto();
   const totals = REJECTION_EVENTS.reduce((acc, e) => { acc[e.category] += e.qty; return acc; }, { scrap: 0, rework: 0 });
   const pieData = [
