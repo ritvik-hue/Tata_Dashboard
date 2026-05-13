@@ -66,6 +66,7 @@ function productionEventsFor(machineId: string): ProdEvent[] {
 }
 
 function RejectionPage() {
+  const initialLoading = useInitialLoad(500);
   const [plant, setPlant] = useState<string>("all");
   const [line, setLine] = useState<string>("all");
   const [machine, setMachine] = useState<string>("");
