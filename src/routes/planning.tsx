@@ -520,6 +520,8 @@ function FormField({ label, value, accent }: { label: string; value: string; acc
     </div>
   );
 }
+
+function Donut({ label, value, accent }: { label: string; value: number; accent: string }) {
   const pct = Math.round(value * 100);
   const r = 34;
   const c = 2 * Math.PI * r;
