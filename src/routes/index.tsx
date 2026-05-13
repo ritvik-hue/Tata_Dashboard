@@ -15,6 +15,9 @@ export const Route = createFileRoute("/")({
 function pct(n: number) { return `${(n * 100).toFixed(1)}%`; }
 
 function Overview() {
+  const loading = useInitialLoad(500);
+  if (loading) return <PageSkeleton kpis={4} rows={5} />;
+
   const all = oeeBy();
   const activeBatches = PLAN.filter((p) => p.status === "active").length;
   const openDowntime = DOWNTIME_EVENTS.filter((d) => !d.endTime);
