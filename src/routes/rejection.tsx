@@ -89,6 +89,15 @@ function RejectionPage() {
   const baseEvents = useMemo(() => (machine ? productionEventsFor(machine) : []), [machine]);
   const [edits, setEdits] = useState<Record<string, { rejected: number; reason: string }>>({});
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [loadingEvents, setLoadingEvents] = useState(false);
+
+  useEffect(() => {
+    if (!machine) return;
+    setLoadingEvents(true);
+    setExpanded(null);
+    const t = setTimeout(() => setLoadingEvents(false), 700);
+    return () => clearTimeout(t);
+  }, [machine]);
 
   const events = useMemo(
     () => baseEvents.map((e) => {
