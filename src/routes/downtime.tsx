@@ -12,6 +12,7 @@ import {
 } from "@/lib/mock-data";
 import { DowntimeReasonModal } from "@/components/DowntimeReasonModal";
 import { AlertTriangle, Pencil, ChevronRight, Activity } from "lucide-react";
+import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 
 export const Route = createFileRoute("/downtime")({
   head: () => ({ meta: [{ title: "Downtime Logger — FMCG MES" }] }),
