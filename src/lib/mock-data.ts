@@ -240,3 +240,5 @@ export const rejectionPareto = () => {
 
 export const machineById = (id: string) => MACHINES.find((m) => m.id === id);
 export const lineById = (id: string) => LINES.find((l) => l.id === id);
+export const plantById = (id: string) => PLANTS.find((p) => p.id === id);
+export const bprNoOf = (p: PlanItem) => `BPR-${p.batchNo}`;
