@@ -510,7 +510,16 @@ function Stat({ k, v, accent }: { k: string; v: string; accent?: string }) {
   );
 }
 
-function Donut({ label, value, accent }: { label: string; value: number; accent: string }) {
+function FormField({ label, value, accent }: { label: string; value: string; accent?: string }) {
+  return (
+    <div>
+      <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">{label}</div>
+      <div className={`h-9 px-2.5 rounded border border-border bg-background flex items-center text-sm font-medium ${accent ?? "text-foreground"}`}>
+        {value}
+      </div>
+    </div>
+  );
+}
   const pct = Math.round(value * 100);
   const r = 34;
   const c = 2 * Math.PI * r;
