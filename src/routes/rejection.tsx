@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   PLANTS, LINES, MACHINES, PLAN, REJECTION_REASONS,
@@ -66,6 +67,7 @@ function productionEventsFor(machineId: string): ProdEvent[] {
 }
 
 function RejectionPage() {
+  const initialLoading = useInitialLoad(500);
   const [plant, setPlant] = useState<string>("all");
   const [line, setLine] = useState<string>("all");
   const [machine, setMachine] = useState<string>("");
@@ -134,6 +136,8 @@ function RejectionPage() {
     if (ev.rejected > ev.produced) { toast.error("Rejected cannot exceed produced"); return; }
     toast.success(`${ev.rejected} units logged · ${ev.reason}`);
   };
+
+  if (initialLoading) return <PageSkeleton kpis={0} rows={6} />;
 
   return (
     <div className="p-6 space-y-6">

@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusPill } from "@/components/StatusPill";
 import { LINES, MACHINES, PLAN, DOWNTIME_EVENTS, REJECTION_EVENTS, oeeBy, lineById, trendData } from "@/lib/mock-data";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
+import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [{ title: "Overview — FMCG MES" }] }),
@@ -14,6 +15,9 @@ export const Route = createFileRoute("/")({
 function pct(n: number) { return `${(n * 100).toFixed(1)}%`; }
 
 function Overview() {
+  const loading = useInitialLoad(500);
+  if (loading) return <PageSkeleton kpis={4} rows={5} />;
+
   const all = oeeBy();
   const activeBatches = PLAN.filter((p) => p.status === "active").length;
   const openDowntime = DOWNTIME_EVENTS.filter((d) => !d.endTime);

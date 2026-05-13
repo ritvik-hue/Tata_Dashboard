@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusPill } from "@/components/StatusPill";
 import { BPRS, MACHINES, PLANTS, LINES, machineById, lineById } from "@/lib/mock-data";
 import { ChevronRight, ArrowLeft, CircleCheck, CircleAlert, Clock } from "lucide-react";
+import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 
 export const Route = createFileRoute("/bpr")({
   head: () => ({ meta: [{ title: "BPR Timeline — FMCG MES" }] }),
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/bpr")({
 function fmt(t: string) { return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
 
 function BPRPage() {
+  const loading = useInitialLoad(500);
   const [plantId, setPlantId] = useState(PLANTS[0].id);
   const [activeBprId, setActiveBprId] = useState<string | null>(null);
   const [drillMachineId, setDrillMachineId] = useState<string | null>(null);
@@ -27,6 +29,8 @@ function BPRPage() {
   if (drillMachineId && activeBpr) {
     return <MachineTimeline machineId={drillMachineId} bprId={activeBpr.id} onBack={() => setDrillMachineId(null)} />;
   }
+
+  if (loading) return <PageSkeleton kpis={0} rows={6} />;
 
   return (
     <div className="p-6 space-y-4">

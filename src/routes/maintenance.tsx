@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MACHINES, lineById, trendData } from "@/lib/mock-data";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from "recharts";
 import { Wrench, Zap, Gauge, Bolt } from "lucide-react";
+import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 
 export const Route = createFileRoute("/maintenance")({
   head: () => ({ meta: [{ title: "Maintenance & EMS — FMCG MES" }] }),
@@ -26,8 +27,11 @@ const energyTrend = trendData(14).map((d, i) => ({
 }));
 
 function MaintenancePage() {
+  const loading = useInitialLoad(500);
   const totalKwh = energyByMachine.reduce((s, m) => s + m.kwh, 0);
   const avgSec = (energyByMachine.reduce((s, m) => s + m.sec, 0) / energyByMachine.length).toFixed(3);
+
+  if (loading) return <PageSkeleton kpis={4} rows={5} />;
 
   return (
     <div className="p-6 space-y-4">

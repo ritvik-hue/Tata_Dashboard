@@ -12,6 +12,7 @@ import {
 } from "@/lib/mock-data";
 import { DowntimeReasonModal } from "@/components/DowntimeReasonModal";
 import { AlertTriangle, Pencil, ChevronRight, Activity } from "lucide-react";
+import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 
 export const Route = createFileRoute("/downtime")({
   head: () => ({ meta: [{ title: "Downtime Logger — FMCG MES" }] }),
@@ -39,6 +40,7 @@ const SEV_META: Record<Severity, { label: string; dot: string; text: string }> =
 };
 
 function DowntimePage() {
+  const loading = useInitialLoad(500);
   const [active, setActive] = useState<DowntimeEvent | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [plant, setPlant] = useState<string>("all");
@@ -78,6 +80,8 @@ function DowntimePage() {
     });
     return t;
   }, [events]);
+
+  if (loading) return <PageSkeleton kpis={0} rows={6} />;
 
   return (
     <div className="p-6 space-y-6">

@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { MACHINES, REJECTION_EVENTS, rejectionPareto, machineById, lineById } from "@/lib/mock-data";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, PieChart, Pie, Cell, Legend } from "recharts";
 import { Lightbulb, ShieldCheck } from "lucide-react";
+import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 
 export const Route = createFileRoute("/quality")({
   head: () => ({ meta: [{ title: "Quality Console — FMCG MES" }] }),
@@ -12,6 +13,7 @@ export const Route = createFileRoute("/quality")({
 });
 
 function QualityPage() {
+  const loading = useInitialLoad(500);
   const par = rejectionPareto();
   const totals = REJECTION_EVENTS.reduce((acc, e) => { acc[e.category] += e.qty; return acc; }, { scrap: 0, rework: 0 });
   const pieData = [
@@ -22,6 +24,8 @@ function QualityPage() {
   // Per machine totals
   const perMachine: Record<string, number> = {};
   REJECTION_EVENTS.forEach((e) => { perMachine[e.machineId] = (perMachine[e.machineId] ?? 0) + e.qty; });
+
+  if (loading) return <PageSkeleton kpis={3} rows={5} />;
 
   return (
     <div className="p-6 space-y-4">
