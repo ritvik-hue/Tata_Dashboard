@@ -283,97 +283,141 @@ function PlanDetail({ plan }: { plan: PlanItem }) {
   const machines = MACHINES.filter((m) => m.lineId === plan.lineId);
 
   return (
-    <>
-      <SheetHeader className={`px-5 py-4 border-b border-border ${t.bg}`}>
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <SheetTitle className="text-base flex items-center gap-2">
-              Plan Details
-              <Badge variant="outline" className={`${t.chip} text-[10px] uppercase tracking-wider`}>{line?.product}</Badge>
-            </SheetTitle>
-            <SheetDescription className="mt-1 mono text-xs">{plan.batchNo} — {plan.machineName}</SheetDescription>
+    <div className="flex flex-col max-h-[88vh]">
+      {/* Header */}
+      <div className={`px-5 py-3.5 border-b border-border ${t.bg} flex items-center justify-between gap-3`}>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold tracking-tight">Plan Details</h2>
+            <Badge variant="outline" className={`${t.chip} text-[10px] uppercase tracking-wider`}>{line?.product}</Badge>
+            <Badge variant="outline" className="uppercase text-[10px] tracking-wider">{plan.status}</Badge>
           </div>
-          <Badge variant="outline" className="uppercase text-[10px] tracking-wider">{plan.status}</Badge>
+          <div className="mt-0.5 mono text-xs text-muted-foreground">
+            {bprNoOf(plan)} · {line?.name} · {plan.skuName}
+          </div>
         </div>
-      </SheetHeader>
+      </div>
 
-      <Tabs defaultValue="performance" className="px-5 pt-4">
-        <TabsList className="grid grid-cols-2 w-full">
-          <TabsTrigger value="performance"><Gauge className="size-4 mr-1.5" /> Performance</TabsTrigger>
-          <TabsTrigger value="timeline"><ChevronRight className="size-4 mr-1.5" /> Timeline (BPR)</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="performance" className="space-y-5 pt-4 pb-8">
-          <Section title="OEE Overview">
-            <div className="grid grid-cols-4 gap-2">
-              <Donut label="OEE" value={plan.oee} accent="text-primary" />
-              <Donut label="Avail." value={plan.availability} accent="text-status-running" />
-              <Donut label="Perf." value={plan.performance} accent="text-status-warning" />
-              <Donut label="Quality" value={plan.quality} accent="text-accent" />
+      {/* Body: left performance · right tabs */}
+      <div className="grid grid-cols-1 md:grid-cols-[340px_1fr] flex-1 min-h-0">
+        {/* LEFT — Performance + plan data */}
+        <aside className="border-r border-border bg-muted/10 overflow-y-auto p-5 space-y-5">
+          <Section title="Plan Performance">
+            <div className="grid grid-cols-2 gap-3">
+              <Donut label="OEE"     value={plan.oee}          accent="text-primary" />
+              <Donut label="Avail."  value={plan.availability} accent="text-status-running" />
+              <Donut label="Perf."   value={plan.performance}  accent="text-status-warning" />
+              <Donut label="Quality" value={plan.quality}      accent="text-accent" />
             </div>
           </Section>
 
           <Section title="Production">
-            <Stat k="Target Qty" v={plan.targetQty.toLocaleString()} accent={t.text} />
-            <Stat k="Actual Qty" v={plan.actualQty.toLocaleString()} />
-            <Stat k="Rejected Qty" v={plan.rejectedQty.toLocaleString()} accent="text-status-down" />
-            <Stat k="Cycle Time" v={`${plan.cycleTime} sec`} />
+            <Stat k="Target Qty"       v={plan.targetQty.toLocaleString()}   accent={t.text} />
+            <Stat k="Actual Qty"       v={plan.actualQty.toLocaleString()} />
+            <Stat k="Rejected Qty"     v={plan.rejectedQty.toLocaleString()} accent="text-status-down" />
+            <Stat k="Cycle Time"       v={`${plan.cycleTime} sec`} />
             <Stat k="Ideal Cycle Time" v={`${plan.idealCycleTime} sec`} />
           </Section>
 
           <Section title="Time">
-            <Stat k="Available Hours" v={`${plan.availableHours.toFixed(1)} hrs`} accent={t.text} />
+            <Stat k="Sched. Start"     v={fmt(plan.scheduleStart)} />
+            <Stat k="Actual Start"     v={plan.actualStart ? fmt(plan.actualStart) : "—"} />
+            <Stat k="Available Hours"  v={`${plan.availableHours.toFixed(1)} hrs`} accent={t.text} />
             <Stat k="Production Hours" v={`${plan.productionHours.toFixed(1)} hrs`} />
-            <Stat k="Downtime" v={`${plan.downtime.toFixed(1)} hrs`} accent="text-status-down" />
+            <Stat k="Downtime"         v={`${plan.downtime.toFixed(1)} hrs`} accent="text-status-down" />
           </Section>
 
           <Section title="Energy">
             <Stat k="Energy / Ton" v={`${plan.energyPerTon} kWh`} accent={t.text} />
           </Section>
-        </TabsContent>
+        </aside>
 
-        <TabsContent value="timeline" className="space-y-4 pt-4 pb-8">
-          <Section title="Line Flow">
-            <div className="flex items-stretch gap-1.5 overflow-x-auto pb-2 -mx-1 px-1">
-              {machines.map((m, i) => (
-                <div key={m.id} className="flex items-center gap-1.5 shrink-0">
-                  <div className="w-32 rounded-md border border-border bg-card p-2">
-                    <div className="text-[9px] uppercase tracking-wider text-muted-foreground">Step {i + 1}</div>
-                    <div className="text-xs font-medium leading-tight mt-0.5 line-clamp-2">{m.name}</div>
-                    <div className="mt-1.5"><StatusPill status={m.status} /></div>
-                  </div>
-                  {i < machines.length - 1 && <ChevronRight className="size-3 text-muted-foreground shrink-0" />}
+        {/* RIGHT — Tabs */}
+        <div className="overflow-y-auto p-5">
+          <Tabs defaultValue="flow" className="w-full">
+            <TabsList className="grid grid-cols-2 w-full max-w-md">
+              <TabsTrigger value="flow"><Factory className="size-4 mr-1.5" /> Line & Machine Flow</TabsTrigger>
+              <TabsTrigger value="bpr"><ChevronRight className="size-4 mr-1.5" /> BPR Steps</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="flow" className="space-y-4 pt-4">
+              <Section title={`Line Flow · ${line?.name ?? ""}`}>
+                <div className="flex items-stretch gap-1.5 overflow-x-auto pb-2 -mx-1 px-1">
+                  {machines.map((m, i) => (
+                    <div key={m.id} className="flex items-center gap-1.5 shrink-0">
+                      <div className="w-36 rounded-md border border-border bg-card p-2.5">
+                        <div className="text-[9px] uppercase tracking-wider text-muted-foreground">Step {i + 1}</div>
+                        <div className="text-xs font-medium leading-tight mt-0.5 line-clamp-2">{m.name}</div>
+                        <div className="mt-1.5 flex items-center justify-between gap-1">
+                          <StatusPill status={m.status} />
+                          {m.ccp && <Badge variant="outline" className="bg-accent/10 text-accent border-accent/30 text-[9px] px-1">CCP</Badge>}
+                        </div>
+                      </div>
+                      {i < machines.length - 1 && <ChevronRight className="size-3 text-muted-foreground shrink-0" />}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </Section>
+              </Section>
 
-          {bpr && (
-            <Section title="BPR Step Register · CCP Sign-off">
-              <div className="space-y-1.5">
-                {bpr.steps.map((s) => (
-                  <div key={s.step} className="flex items-center justify-between gap-3 rounded-md border border-border bg-card px-3 py-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="mono text-xs text-muted-foreground w-5">{s.step}</span>
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium truncate">{s.process}</div>
-                        <div className="text-[11px] text-muted-foreground truncate">{s.checked} · {s.spec}</div>
+              <Section title="Machine Snapshot">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                  {machines.map((m) => (
+                    <div key={m.id} className="rounded-md border border-border bg-card p-3">
+                      <div className="flex items-center justify-between">
+                        <div className="text-sm font-medium truncate">{m.name}</div>
+                        <StatusPill status={m.status} />
+                      </div>
+                      <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+                        <div>
+                          <div className="mono text-sm">{Math.round(m.oee * 100)}%</div>
+                          <div className="text-[9px] uppercase tracking-wider text-muted-foreground">OEE</div>
+                        </div>
+                        <div>
+                          <div className="mono text-sm">{Math.round(m.availability * 100)}%</div>
+                          <div className="text-[9px] uppercase tracking-wider text-muted-foreground">Avail.</div>
+                        </div>
+                        <div>
+                          <div className="mono text-sm">{Math.round(m.quality * 100)}%</div>
+                          <div className="text-[9px] uppercase tracking-wider text-muted-foreground">Quality</div>
+                        </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      {s.ccp && <Badge variant="outline" className="bg-accent/10 text-accent border-accent/30 text-[10px]">CCP</Badge>}
-                      {s.status === "ok" && <CircleCheck className="size-4 text-status-running" />}
-                      {s.status === "pending" && <Clock className="size-4 text-muted-foreground" />}
-                      {s.status === "alert" && <CircleAlert className="size-4 text-status-down" />}
-                    </div>
+                  ))}
+                </div>
+              </Section>
+            </TabsContent>
+
+            <TabsContent value="bpr" className="space-y-4 pt-4">
+              {bpr ? (
+                <Section title="BPR Step Register · CCP Sign-off">
+                  <div className="space-y-1.5">
+                    {bpr.steps.map((s) => (
+                      <div key={s.step} className="flex items-center justify-between gap-3 rounded-md border border-border bg-card px-3 py-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="mono text-xs text-muted-foreground w-5">{s.step}</span>
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium truncate">{s.process}</div>
+                            <div className="text-[11px] text-muted-foreground truncate">{s.checked} · {s.spec}</div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {s.ccp && <Badge variant="outline" className="bg-accent/10 text-accent border-accent/30 text-[10px]">CCP</Badge>}
+                          {s.status === "ok" && <CircleCheck className="size-4 text-status-running" />}
+                          {s.status === "pending" && <Clock className="size-4 text-muted-foreground" />}
+                          {s.status === "alert" && <CircleAlert className="size-4 text-status-down" />}
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            </Section>
-          )}
-        </TabsContent>
-      </Tabs>
-    </>
+                </Section>
+              ) : (
+                <div className="text-sm text-muted-foreground italic">No active BPR for this line.</div>
+              )}
+            </TabsContent>
+          </Tabs>
+        </div>
+      </div>
+    </div>
   );
 }
 
