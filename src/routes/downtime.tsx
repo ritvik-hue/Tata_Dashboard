@@ -18,7 +18,7 @@ export const Route = createFileRoute("/downtime")({
 });
 
 const fmtTime = (t: string) =>
-  new Date(t).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }).replace(",", " ·");
 const fmtDur = (min: number) => {
   const h = Math.floor(min / 60), m = Math.floor(min % 60), s = Math.round((min % 1) * 60);
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
