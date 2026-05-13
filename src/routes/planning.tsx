@@ -13,6 +13,7 @@ import { PLANTS, LINES, PLAN, BPRS, MACHINES, lineById, plantById, bprNoOf } fro
 import type { PlanItem, BPR, BPRStep } from "@/lib/mock-data";
 import { Calendar, Clock, Factory, Plus, ChevronRight, CircleCheck, CircleAlert, PlayCircle, XCircle, CheckCircle2, Hourglass, Hash, Boxes, Target, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 
 export const Route = createFileRoute("/planning")({
   head: () => ({ meta: [{ title: "Production Planning — FMCG MES" }] }),
