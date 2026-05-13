@@ -18,6 +18,9 @@ export const Route = createFileRoute("/production")({
 function pct(n: number) { return `${(n * 100).toFixed(1)}%`; }
 
 function ProductionPage() {
+  const loading = useInitialLoad(500);
+  if (loading) return <PageSkeleton kpis={4} rows={5} />;
+
   return (
     <div className="p-6 space-y-4">
       <div>
