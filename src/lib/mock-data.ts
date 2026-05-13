@@ -21,8 +21,14 @@ export interface RejectionEvent {
 }
 export interface PlanItem {
   id: string; lineId: string; sku: string; skuName: string; batchNo: string;
-  targetQty: number; actualQty: number; startTime: string; endTime: string;
-  status: "scheduled" | "active" | "completed" | "delayed";
+  targetQty: number; actualQty: number; rejectedQty: number; startTime: string; endTime: string;
+  scheduleStart: string; actualStart?: string; estCompletion?: string;
+  machineName: string; mould?: string;
+  status: "scheduled" | "active" | "completed" | "delayed" | "aborted";
+  oee: number; availability: number; performance: number; quality: number;
+  cycleTime: number; idealCycleTime: number;
+  availableHours: number; productionHours: number; downtime: number;
+  energyPerTon: number;
 }
 export interface BPRStep {
   step: number; process: string; cat: string; ccp: boolean;
