@@ -25,6 +25,8 @@ function QualityPage() {
   const perMachine: Record<string, number> = {};
   REJECTION_EVENTS.forEach((e) => { perMachine[e.machineId] = (perMachine[e.machineId] ?? 0) + e.qty; });
 
+  if (loading) return <PageSkeleton kpis={3} rows={5} />;
+
   return (
     <div className="p-6 space-y-4">
       <div>
