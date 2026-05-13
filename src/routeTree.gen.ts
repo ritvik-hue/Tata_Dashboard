@@ -9,8 +9,26 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as RejectionRouteImport } from './routes/rejection'
+import { Route as PlanningRouteImport } from './routes/planning'
+import { Route as DowntimeRouteImport } from './routes/downtime'
 import { Route as IndexRouteImport } from './routes/index'
 
+const RejectionRoute = RejectionRouteImport.update({
+  id: '/rejection',
+  path: '/rejection',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PlanningRoute = PlanningRouteImport.update({
+  id: '/planning',
+  path: '/planning',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DowntimeRoute = DowntimeRouteImport.update({
+  id: '/downtime',
+  path: '/downtime',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -19,28 +37,61 @@ const IndexRoute = IndexRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/downtime': typeof DowntimeRoute
+  '/planning': typeof PlanningRoute
+  '/rejection': typeof RejectionRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/downtime': typeof DowntimeRoute
+  '/planning': typeof PlanningRoute
+  '/rejection': typeof RejectionRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/downtime': typeof DowntimeRoute
+  '/planning': typeof PlanningRoute
+  '/rejection': typeof RejectionRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/downtime' | '/planning' | '/rejection'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/downtime' | '/planning' | '/rejection'
+  id: '__root__' | '/' | '/downtime' | '/planning' | '/rejection'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DowntimeRoute: typeof DowntimeRoute
+  PlanningRoute: typeof PlanningRoute
+  RejectionRoute: typeof RejectionRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/rejection': {
+      id: '/rejection'
+      path: '/rejection'
+      fullPath: '/rejection'
+      preLoaderRoute: typeof RejectionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/planning': {
+      id: '/planning'
+      path: '/planning'
+      fullPath: '/planning'
+      preLoaderRoute: typeof PlanningRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/downtime': {
+      id: '/downtime'
+      path: '/downtime'
+      fullPath: '/downtime'
+      preLoaderRoute: typeof DowntimeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -53,7 +104,20 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DowntimeRoute: DowntimeRoute,
+  PlanningRoute: PlanningRoute,
+  RejectionRoute: RejectionRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}
