@@ -112,7 +112,8 @@ export const MACHINES: Machine[] = [
   { id: "M24", lineId: "L5", name: "Tetra Wrapper", type: "Pack", ccp: false, critical: false, status: "running", oee: 0.83, availability: 0.92, performance: 0.93, quality: 0.97, parameters: [] },
 ];
 
-const now = Date.now();
+// Stable reference time so SSR and client hydration match.
+const now = new Date("2026-05-13T10:30:00.000Z").getTime();
 const ago = (m: number) => new Date(now - m * 60_000).toISOString();
 
 export const DOWNTIME_EVENTS: DowntimeEvent[] = [
