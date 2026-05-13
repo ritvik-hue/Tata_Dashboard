@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ export const Route = createFileRoute("/downtime")({
 });
 
 const fmtTime = (t: string) =>
-  new Date(t).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }).replace(",", " ·");
 const fmtDur = (min: number) => {
   const h = Math.floor(min / 60), m = Math.floor(min % 60), s = Math.round((min % 1) * 60);
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
@@ -91,49 +91,52 @@ function DowntimePage() {
       {/* Filters */}
       <Card className="bg-surface">
         <CardContent className="pt-5">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="space-y-1.5">
-              <Label className="text-[11px] uppercase tracking-wider text-muted-foreground">Plant</Label>
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_1fr_1fr_auto] gap-4 items-end">
+            <Field label="Plant">
               <Select value={plant} onValueChange={(v) => { setPlant(v); setLine("all"); setMachine("all"); }}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Plants</SelectItem>
                   {PLANTS.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-[11px] uppercase tracking-wider text-muted-foreground">Line</Label>
+            </Field>
+            <Field label="Line">
               <Select value={line} onValueChange={(v) => { setLine(v); setMachine("all"); }}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Lines</SelectItem>
                   {linesForPlant.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-[11px] uppercase tracking-wider text-muted-foreground">Machine</Label>
+            </Field>
+            <Field label="Machine">
               <Select value={machine} onValueChange={setMachine}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Machines</SelectItem>
                   {machinesForLine.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
 
             {/* Severity tally */}
-            <div className="rounded-md border border-border bg-background/40 p-3">
-              <div className="grid grid-cols-4 gap-2 text-[11px] uppercase tracking-wider text-muted-foreground">
-                <div></div>
-                <div className="text-status-down flex items-center gap-1"><span className="size-2 rounded-full bg-status-down" />Major</div>
-                <div className="text-status-warning flex items-center gap-1"><span className="size-2 rounded-full bg-status-warning" />Minor</div>
-                <div className="text-primary flex items-center gap-1"><span className="size-2 rounded-full bg-primary" />Micro</div>
-              </div>
-              <Row label="Total Stop"     a={tally.major.stops} b={tally.minor.stops} c={tally.micro.stops} />
-              <Row label="Reason Fill"    a={tally.major.fill}  b={tally.minor.fill}  c={tally.micro.fill}  muted />
-              <Row label="Reason Pending" a={tally.major.pend}  b={tally.minor.pend}  c={tally.micro.pend}  warn />
+            <div className="rounded-md border border-border bg-background/40 p-3 min-w-[320px]">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                    <th className="text-left font-medium pb-1.5"></th>
+                    <th className="text-right font-medium pb-1.5"><span className="inline-flex items-center gap-1 text-status-down"><span className="size-2 rounded-full bg-status-down" />Major</span></th>
+                    <th className="text-right font-medium pb-1.5"><span className="inline-flex items-center gap-1 text-status-warning"><span className="size-2 rounded-full bg-status-warning" />Minor</span></th>
+                    <th className="text-right font-medium pb-1.5"><span className="inline-flex items-center gap-1 text-primary"><span className="size-2 rounded-full bg-primary" />Micro</span></th>
+                  </tr>
+                </thead>
+                <tbody className="[&_td]:py-0.5">
+                  <TallyRow label="Total Stop"     a={tally.major.stops} b={tally.minor.stops} c={tally.micro.stops} />
+                  <TallyRow label="Reason Fill"    a={tally.major.fill}  b={tally.minor.fill}  c={tally.micro.fill} muted />
+                  <TallyRow label="Reason Pending" a={tally.major.pend}  b={tally.minor.pend}  c={tally.micro.pend} warn />
+                </tbody>
+              </table>
             </div>
           </div>
         </CardContent>
@@ -147,20 +150,33 @@ function DowntimePage() {
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-[11px] uppercase tracking-wider text-muted-foreground">
+            <table className="w-full text-sm border-collapse">
+              <colgroup>
+                <col className="w-10" />
+                <col className="w-12" />
+                <col />
+                <col />
+                <col className="w-36" />
+                <col className="w-36" />
+                <col className="w-24" />
+                <col className="w-40" />
+                <col className="w-32" />
+                <col />
+                <col className="w-32" />
+              </colgroup>
+              <thead className="text-[11px] uppercase tracking-wider text-muted-foreground bg-muted/30">
                 <tr className="border-b border-border">
-                  <th className="text-left py-2 font-medium w-8"></th>
-                  <th className="text-left py-2 font-medium">Sr</th>
-                  <th className="text-left py-2 font-medium">Machine</th>
-                  <th className="text-left py-2 font-medium">Line</th>
-                  <th className="text-left py-2 font-medium">Event ST</th>
-                  <th className="text-left py-2 font-medium">Event ET</th>
-                  <th className="text-right py-2 font-medium">Duration</th>
-                  <th className="text-left py-2 font-medium">Severity</th>
-                  <th className="text-left py-2 font-medium">Category</th>
-                  <th className="text-left py-2 font-medium">Reason</th>
-                  <th className="text-right py-2 font-medium">Action</th>
+                  <th className="text-left font-medium px-3 py-2.5"></th>
+                  <th className="text-left font-medium px-3 py-2.5">Sr</th>
+                  <th className="text-left font-medium px-3 py-2.5">Machine</th>
+                  <th className="text-left font-medium px-3 py-2.5">Line</th>
+                  <th className="text-left font-medium px-3 py-2.5">Event ST</th>
+                  <th className="text-left font-medium px-3 py-2.5">Event ET</th>
+                  <th className="text-right font-medium px-3 py-2.5">Duration</th>
+                  <th className="text-left font-medium px-3 py-2.5">Severity</th>
+                  <th className="text-left font-medium px-3 py-2.5">Category</th>
+                  <th className="text-left font-medium px-3 py-2.5">Reason</th>
+                  <th className="text-right font-medium px-3 py-2.5">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -178,29 +194,32 @@ function DowntimePage() {
                   return (
                     <Fragment key={e.id}>
                       <tr
-                        className={`border-b border-border/60 last:border-0 hover:bg-muted/40 cursor-pointer ${isExp ? "bg-muted/30" : ""}`}
+                        className={`border-b border-border/60 last:border-0 hover:bg-muted/40 cursor-pointer align-middle ${isExp ? "bg-muted/30" : ""}`}
                         onClick={() => setExpanded(isExp ? null : e.id)}
                       >
-                        <td className="py-2.5"><ChevronRight className={`size-4 text-muted-foreground transition-transform ${isExp ? "rotate-90" : ""}`} /></td>
-                        <td className="py-2.5 mono text-xs text-muted-foreground">{idx + 1}</td>
-                        <td className="py-2.5 font-medium">{m?.name}<div className="text-[10px] text-muted-foreground">{p?.name}</div></td>
-                        <td className="py-2.5 text-muted-foreground text-xs">{l?.name}</td>
-                        <td className="py-2.5 mono text-xs">{fmtTime(e.startTime)}</td>
-                        <td className="py-2.5 mono text-xs">{e.endTime ? fmtTime(e.endTime) : <span className="text-status-down">Ongoing</span>}</td>
-                        <td className="py-2.5 text-right mono text-xs">{fmtDur(e.duration)}</td>
-                        <td className="py-2.5">
-                          <span className={`inline-flex items-center gap-1.5 ${meta.text}`}>
+                        <td className="px-3 py-3"><ChevronRight className={`size-4 text-muted-foreground transition-transform ${isExp ? "rotate-90" : ""}`} /></td>
+                        <td className="px-3 py-3 mono text-xs text-muted-foreground">{idx + 1}</td>
+                        <td className="px-3 py-3">
+                          <div className="font-medium leading-tight">{m?.name}</div>
+                          <div className="text-[10px] text-muted-foreground mt-0.5">{p?.name}</div>
+                        </td>
+                        <td className="px-3 py-3 text-muted-foreground text-xs">{l?.name}</td>
+                        <td className="px-3 py-3 mono text-xs whitespace-nowrap">{fmtTime(e.startTime)}</td>
+                        <td className="px-3 py-3 mono text-xs whitespace-nowrap">{e.endTime ? fmtTime(e.endTime) : <span className="text-status-down font-medium">Ongoing</span>}</td>
+                        <td className="px-3 py-3 text-right mono text-xs tabular-nums">{fmtDur(e.duration)}</td>
+                        <td className="px-3 py-3">
+                          <span className={`inline-flex items-center gap-1.5 ${meta.text} whitespace-nowrap`}>
                             <span className={`size-2 rounded-full ${meta.dot}`} />
                             <span className="text-xs font-medium">{meta.label}</span>
                           </span>
                         </td>
-                        <td className="py-2.5 text-muted-foreground text-xs">{e.category ?? <span className="italic">Category Not Selected</span>}</td>
-                        <td className="py-2.5">
+                        <td className="px-3 py-3 text-muted-foreground text-xs capitalize">{e.category ?? <span className="italic text-muted-foreground/70">Not selected</span>}</td>
+                        <td className="px-3 py-3">
                           {needsReason
                             ? <Badge variant="outline" className="bg-status-warning/10 text-status-warning border-status-warning/30 uppercase text-[10px] tracking-wider">Not filled</Badge>
                             : <span className="text-sm">{e.reason}</span>}
                         </td>
-                        <td className="py-2.5 text-right" onClick={(ev) => ev.stopPropagation()}>
+                        <td className="px-3 py-3 text-right" onClick={(ev) => ev.stopPropagation()}>
                           <Button size="sm" variant={needsReason ? "default" : "ghost"} onClick={() => setActive(e)}>
                             <Pencil className="size-3 mr-1" /> {needsReason ? "Log reason" : "Edit"}
                           </Button>
@@ -227,15 +246,24 @@ function DowntimePage() {
   );
 }
 
-function Row({ label, a, b, c, muted, warn }: { label: string; a: number; b: number; c: number; muted?: boolean; warn?: boolean }) {
-  const cls = warn ? "text-status-down" : muted ? "text-muted-foreground" : "";
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-4 gap-2 mt-1.5 text-xs items-center">
-      <div className="text-muted-foreground">{label}</div>
-      <div className={`num font-semibold ${cls}`}>{a}</div>
-      <div className={`num font-semibold ${cls}`}>{b}</div>
-      <div className={`num font-semibold ${cls}`}>{c}</div>
+    <div className="space-y-1.5">
+      <Label className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</Label>
+      {children}
     </div>
+  );
+}
+
+function TallyRow({ label, a, b, c, muted, warn }: { label: string; a: number; b: number; c: number; muted?: boolean; warn?: boolean }) {
+  const cls = warn ? "text-status-down" : muted ? "text-muted-foreground" : "text-foreground";
+  return (
+    <tr>
+      <td className="text-muted-foreground">{label}</td>
+      <td className={`num font-semibold text-right tabular-nums ${cls}`}>{a}</td>
+      <td className={`num font-semibold text-right tabular-nums ${cls}`}>{b}</td>
+      <td className={`num font-semibold text-right tabular-nums ${cls}`}>{c}</td>
+    </tr>
   );
 }
 
