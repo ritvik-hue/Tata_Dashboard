@@ -196,36 +196,68 @@ function PlanCard({ plan, onClick }: { plan: PlanItem; onClick: () => void }) {
   const t = themeFor(product);
   const pct = plan.targetQty ? Math.min(100, Math.round((plan.actualQty / plan.targetQty) * 100)) : 0;
   const rejPct = plan.actualQty ? Math.min(100 - pct, Math.round((plan.rejectedQty / plan.targetQty) * 100)) : 0;
+  const isLive = plan.status === "active" || plan.status === "delayed";
+  const showActual = plan.status !== "scheduled";
 
   return (
     <button
       onClick={onClick}
       className={`w-full text-left rounded-md border border-border bg-card hover:border-primary/50 transition p-3 ring-1 ${t.ring} ${t.bg}`}
     >
+      {/* Top: BPR No + Product chip */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="font-semibold mono text-sm">{plan.batchNo}</div>
-          <div className="text-xs text-muted-foreground truncate mt-0.5">{plan.skuName}</div>
+          <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted-foreground">
+            <Hash className="size-3" /> BPR No.
+          </div>
+          <div className="font-semibold mono text-sm leading-tight mt-0.5 truncate">{bprNoOf(plan)}</div>
         </div>
         <Badge variant="outline" className={`${t.chip} text-[10px] uppercase tracking-wider shrink-0`}>{product}</Badge>
       </div>
 
-      <div className="mt-2.5 space-y-1 text-xs">
-        <Row icon={<Factory className="size-3" />} k="Line" v={line?.name ?? ""} />
-        <Row icon={<Layers className="size-3" />} k="Mould" v={plan.mould ?? "—"} />
-        <Row icon={<Calendar className="size-3" />} k="Sched" v={fmt(plan.scheduleStart)} mono />
-        {plan.actualStart && <Row icon={<Clock className="size-3" />} k="Actual" v={fmt(plan.actualStart)} mono />}
-        <Row icon={<Package className="size-3" />} k="Target" v={plan.targetQty.toLocaleString()} mono />
+      {/* SKU details */}
+      <div className="mt-2 rounded-md border border-border/60 bg-background/40 px-2 py-1.5">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+          <Boxes className="size-3" /> SKU
+        </div>
+        <div className="text-xs font-medium leading-tight mt-0.5 line-clamp-2">{plan.skuName}</div>
+        <div className="mono text-[10px] text-muted-foreground mt-0.5">
+          {plan.sku}{plan.mould ? ` · ${plan.mould}` : ""}
+        </div>
       </div>
 
-      {(plan.status === "active" || plan.status === "delayed" || plan.status === "completed" || plan.status === "aborted") && (
+      {/* Key fields */}
+      <div className="mt-2.5 space-y-1 text-xs">
+        <Row icon={<Factory className="size-3" />} k="Line" v={line?.name ?? ""} />
+        <Row icon={<Calendar className="size-3" />} k="Sched. Start" v={fmt(plan.scheduleStart)} mono />
+        {showActual && (
+          <Row
+            icon={<Clock className="size-3" />}
+            k="Actual"
+            v={plan.actualStart ? fmt(plan.actualStart) : "—"}
+            mono
+          />
+        )}
+        {isLive && plan.estCompletion && (
+          <Row icon={<Timer className="size-3" />} k="Est. End" v={fmt(plan.estCompletion)} mono />
+        )}
+        <Row
+          icon={<Target className="size-3" />}
+          k="Target Qty"
+          v={`${plan.targetQty.toLocaleString()} units`}
+          mono
+        />
+      </div>
+
+      {/* Progress */}
+      {(isLive || plan.status === "completed" || plan.status === "aborted") && (
         <div className="mt-3">
           <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-1">
-            <span>Progress</span>
+            <span>Progress · {pct}%</span>
             <span className="num">{plan.actualQty.toLocaleString()} / {plan.targetQty.toLocaleString()}</span>
           </div>
           <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden flex">
-            <div className="bg-status-running h-full" style={{ width: `${pct - rejPct}%` }} />
+            <div className="bg-status-running h-full" style={{ width: `${Math.max(0, pct - rejPct)}%` }} />
             <div className="bg-status-down h-full" style={{ width: `${rejPct}%` }} />
           </div>
         </div>
