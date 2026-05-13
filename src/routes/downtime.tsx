@@ -40,6 +40,7 @@ const SEV_META: Record<Severity, { label: string; dot: string; text: string }> =
 };
 
 function DowntimePage() {
+  const loading = useInitialLoad(500);
   const [active, setActive] = useState<DowntimeEvent | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [plant, setPlant] = useState<string>("all");
