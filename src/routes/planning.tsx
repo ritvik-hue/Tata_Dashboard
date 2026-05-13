@@ -397,6 +397,10 @@ function PlanDetail({ plan }: { plan: PlanItem }) {
               </Section>
             </TabsContent>
 
+            <TabsContent value="timeline" className="space-y-4 pt-4">
+              <PlanTimeline plan={plan} />
+            </TabsContent>
+
             <TabsContent value="bpr" className="space-y-4 pt-4">
               {bpr ? (
                 <BPRStepsForm bpr={bpr} />
