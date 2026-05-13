@@ -1,8 +1,9 @@
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import {
@@ -88,68 +89,74 @@ function DowntimePage() {
         </div>
       </div>
 
-      {/* Filters */}
-      <Card className="bg-surface">
-        <CardContent className="pt-5">
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_1fr_1fr_auto] gap-4 items-end">
-            <Field label="Plant">
-              <Select value={plant} onValueChange={(v) => { setPlant(v); setLine("all"); setMachine("all"); }}>
-                <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Plants</SelectItem>
-                  {PLANTS.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field label="Line">
-              <Select value={line} onValueChange={(v) => { setLine(v); setMachine("all"); }}>
-                <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Lines</SelectItem>
-                  {linesForPlant.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field label="Machine">
-              <Select value={machine} onValueChange={setMachine}>
-                <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Machines</SelectItem>
-                  {machinesForLine.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </Field>
+      {/* Filters + Summary */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-4">
+        <Card className="bg-surface">
+          <CardContent className="pt-5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <Field label="Plant">
+                <Select value={plant} onValueChange={(v) => { setPlant(v); setLine("all"); setMachine("all"); }}>
+                  <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Plants</SelectItem>
+                    {PLANTS.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Line">
+                <Select value={line} onValueChange={(v) => { setLine(v); setMachine("all"); }}>
+                  <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Lines</SelectItem>
+                    {linesForPlant.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Machine">
+                <Select value={machine} onValueChange={setMachine}>
+                  <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Machines</SelectItem>
+                    {machinesForLine.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
+          </CardContent>
+        </Card>
 
-            {/* Severity tally */}
-            <div className="rounded-md border border-border bg-background/40 p-3 min-w-[320px]">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                    <th className="text-left font-medium pb-1.5"></th>
-                    <th className="text-right font-medium pb-1.5"><span className="inline-flex items-center gap-1 text-status-down"><span className="size-2 rounded-full bg-status-down" />Major</span></th>
-                    <th className="text-right font-medium pb-1.5"><span className="inline-flex items-center gap-1 text-status-warning"><span className="size-2 rounded-full bg-status-warning" />Minor</span></th>
-                    <th className="text-right font-medium pb-1.5"><span className="inline-flex items-center gap-1 text-primary"><span className="size-2 rounded-full bg-primary" />Micro</span></th>
+        {/* Summary card */}
+        <Card className="bg-surface">
+          <CardContent className="pt-5">
+            <div className="overflow-hidden rounded-md border border-border">
+              <table className="text-xs">
+                <thead className="bg-muted/40">
+                  <tr className="[&_th]:px-3 [&_th]:py-2 [&_th]:font-medium [&_th]:text-[10px] [&_th]:uppercase [&_th]:tracking-wider [&_th]:border-b [&_th]:border-border">
+                    <th className="text-left"></th>
+                    <th className="text-right border-l border-border"><span className="inline-flex items-center gap-1 text-status-down"><span className="size-2 rounded-full bg-status-down" />Major</span></th>
+                    <th className="text-right border-l border-border"><span className="inline-flex items-center gap-1 text-status-warning"><span className="size-2 rounded-full bg-status-warning" />Minor</span></th>
+                    <th className="text-right border-l border-border"><span className="inline-flex items-center gap-1 text-primary"><span className="size-2 rounded-full bg-primary" />Micro</span></th>
                   </tr>
                 </thead>
-                <tbody className="[&_td]:py-0.5">
-                  <TallyRow label="Total Stop"     a={tally.major.stops} b={tally.minor.stops} c={tally.micro.stops} />
-                  <TallyRow label="Reason Fill"    a={tally.major.fill}  b={tally.minor.fill}  c={tally.micro.fill} muted />
-                  <TallyRow label="Reason Pending" a={tally.major.pend}  b={tally.minor.pend}  c={tally.micro.pend} warn />
+                <tbody className="[&_td]:px-3 [&_td]:py-1.5 [&_td]:border-b [&_td]:border-border [&_tr:last-child_td]:border-b-0 [&_td]:tabular-nums">
+                  <SumRow label="Total Stop"     vals={[tally.major.stops, tally.minor.stops, tally.micro.stops]} colors={["text-status-down","text-status-warning","text-primary"]} />
+                  <SumRow label="Reason Fill"    vals={[tally.major.fill,  tally.minor.fill,  tally.micro.fill ]} colors={["text-status-running","text-status-running","text-status-running"]} />
+                  <SumRow label="Reason Pending" vals={[tally.major.pend,  tally.minor.pend,  tally.micro.pend ]} colors={["text-status-down","text-status-down","text-status-down"]} bold />
                 </tbody>
               </table>
             </div>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Events Timeline Table */}
       <Card className="bg-surface">
-        <CardHeader className="pb-2 flex-row items-center justify-between">
+        <CardHeader className="pb-3 flex-row items-center justify-between">
           <CardTitle className="text-sm">Timeline · Events</CardTitle>
           <div className="text-[11px] text-muted-foreground">Click a row to inspect prior production &amp; parameter variation</div>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto rounded-md border border-border">
             <table className="w-full text-sm border-collapse">
               <colgroup>
                 <col className="w-10" />
@@ -164,19 +171,19 @@ function DowntimePage() {
                 <col />
                 <col className="w-32" />
               </colgroup>
-              <thead className="text-[11px] uppercase tracking-wider text-muted-foreground bg-muted/30">
-                <tr className="border-b border-border">
-                  <th className="text-left font-medium px-3 py-2.5"></th>
-                  <th className="text-left font-medium px-3 py-2.5">Sr</th>
-                  <th className="text-left font-medium px-3 py-2.5">Machine</th>
-                  <th className="text-left font-medium px-3 py-2.5">Line</th>
-                  <th className="text-left font-medium px-3 py-2.5">Event ST</th>
-                  <th className="text-left font-medium px-3 py-2.5">Event ET</th>
-                  <th className="text-right font-medium px-3 py-2.5">Duration</th>
-                  <th className="text-left font-medium px-3 py-2.5">Severity</th>
-                  <th className="text-left font-medium px-3 py-2.5">Category</th>
-                  <th className="text-left font-medium px-3 py-2.5">Reason</th>
-                  <th className="text-right font-medium px-3 py-2.5">Action</th>
+              <thead className="text-[11px] uppercase tracking-wider text-muted-foreground bg-muted/40">
+                <tr className="[&_th]:px-3 [&_th]:py-2.5 [&_th]:font-medium [&_th]:border-b [&_th]:border-r [&_th]:border-border [&_th:last-child]:border-r-0">
+                  <th className="text-left"></th>
+                  <th className="text-left">Sr</th>
+                  <th className="text-left">Machine</th>
+                  <th className="text-left">Line</th>
+                  <th className="text-left">Event ST</th>
+                  <th className="text-left">Event ET</th>
+                  <th className="text-right">Duration</th>
+                  <th className="text-left">Severity</th>
+                  <th className="text-left">Category</th>
+                  <th className="text-left">Reason</th>
+                  <th className="text-right">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -194,7 +201,7 @@ function DowntimePage() {
                   return (
                     <Fragment key={e.id}>
                       <tr
-                        className={`border-b border-border/60 last:border-0 hover:bg-muted/40 cursor-pointer align-middle ${isExp ? "bg-muted/30" : ""}`}
+                        className={`border-b border-border/60 last:border-0 hover:bg-muted/30 cursor-pointer align-middle transition-colors ${isExp ? "bg-muted/40" : ""} [&_td]:border-r [&_td]:border-border/60 [&_td:last-child]:border-r-0`}
                         onClick={() => setExpanded(isExp ? null : e.id)}
                       >
                         <td className="px-3 py-3"><ChevronRight className={`size-4 text-muted-foreground transition-transform ${isExp ? "rotate-90" : ""}`} /></td>
@@ -226,9 +233,9 @@ function DowntimePage() {
                         </td>
                       </tr>
                       {isExp && (
-                        <tr className="bg-background/40">
+                        <tr className="bg-background/40 border-b border-border">
                           <td colSpan={11} className="p-0">
-                            <PriorContext event={e} />
+                            <ExpandedPane event={e} />
                           </td>
                         </tr>
                       )}
@@ -246,6 +253,70 @@ function DowntimePage() {
   );
 }
 
+function SumRow({ label, vals, colors, bold }: { label: string; vals: number[]; colors: string[]; bold?: boolean }) {
+  return (
+    <tr>
+      <td className="text-muted-foreground">{label}</td>
+      {vals.map((v, i) => (
+        <td key={i} className={`text-right border-l border-border ${colors[i]} ${bold ? "font-bold" : "font-semibold"}`}>{v}</td>
+      ))}
+    </tr>
+  );
+}
+
+function ExpandedPane({ event }: { event: DowntimeEvent }) {
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    setLoading(true);
+    const t = setTimeout(() => setLoading(false), 600);
+    return () => clearTimeout(t);
+  }, [event.id]);
+  if (loading) return <ExpandSkeleton />;
+  return <PriorContext event={event} />;
+}
+
+function ExpandSkeleton() {
+  return (
+    <div className="p-5 border-t border-border space-y-4 animate-in fade-in duration-200">
+      <Skeleton className="h-3 w-64" />
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2 rounded-md border border-border p-4 space-y-3">
+          <Skeleton className="h-3 w-40" />
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="grid grid-cols-12 gap-3 items-center">
+              <div className="col-span-3 space-y-1.5">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-2 w-16" />
+              </div>
+              <div className="col-span-7 flex items-end gap-0.5 h-10">
+                {Array.from({ length: 6 }).map((_, j) => (
+                  <Skeleton key={j} className="flex-1" style={{ height: `${30 + ((j * 13) % 60)}%` }} />
+                ))}
+              </div>
+              <div className="col-span-2 space-y-1 flex flex-col items-end">
+                <Skeleton className="h-3 w-12" />
+                <Skeleton className="h-2 w-10" />
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="rounded-md border border-border p-4 space-y-3">
+          <Skeleton className="h-3 w-28" />
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="flex items-center justify-between">
+              <div className="space-y-1.5">
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-2 w-32" />
+              </div>
+              <Skeleton className="h-3 w-6" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
@@ -255,17 +326,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function TallyRow({ label, a, b, c, muted, warn }: { label: string; a: number; b: number; c: number; muted?: boolean; warn?: boolean }) {
-  const cls = warn ? "text-status-down" : muted ? "text-muted-foreground" : "text-foreground";
-  return (
-    <tr>
-      <td className="text-muted-foreground">{label}</td>
-      <td className={`num font-semibold text-right tabular-nums ${cls}`}>{a}</td>
-      <td className={`num font-semibold text-right tabular-nums ${cls}`}>{b}</td>
-      <td className={`num font-semibold text-right tabular-nums ${cls}`}>{c}</td>
-    </tr>
-  );
-}
+
 
 /** Drill-down: prior production run + machine parameters at the time of the stop */
 function PriorContext({ event }: { event: DowntimeEvent }) {
