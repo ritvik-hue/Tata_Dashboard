@@ -326,17 +326,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function TallyRow({ label, a, b, c, muted, warn }: { label: string; a: number; b: number; c: number; muted?: boolean; warn?: boolean }) {
-  const cls = warn ? "text-status-down" : muted ? "text-muted-foreground" : "text-foreground";
-  return (
-    <tr>
-      <td className="text-muted-foreground">{label}</td>
-      <td className={`num font-semibold text-right tabular-nums ${cls}`}>{a}</td>
-      <td className={`num font-semibold text-right tabular-nums ${cls}`}>{b}</td>
-      <td className={`num font-semibold text-right tabular-nums ${cls}`}>{c}</td>
-    </tr>
-  );
-}
+
 
 /** Drill-down: prior production run + machine parameters at the time of the stop */
 function PriorContext({ event }: { event: DowntimeEvent }) {
