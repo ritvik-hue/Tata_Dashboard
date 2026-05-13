@@ -628,3 +628,90 @@ function BPRStepsForm({ bpr }: { bpr: BPR }) {
     </Section>
   );
 }
+
+function PlanTimeline({ plan }: { plan: PlanItem }) {
+  // Build a stable hourly timeline from scheduleStart spanning planned duration.
+  const start = new Date(plan.scheduleStart).getTime();
+  const end = new Date(plan.endTime).getTime();
+  const totalH = Math.max(1, Math.round((end - start) / 3_600_000));
+  const hours = Math.min(totalH, 12);
+  const idealPerHour = plan.targetQty / totalH;
+
+  // Deterministic pseudo-random based on plan id
+  const seed = plan.id.split("").reduce((s, c) => s + c.charCodeAt(0), 0);
+  const rnd = (i: number) => {
+    const x = Math.sin(seed + i * 9.13) * 10000;
+    return x - Math.floor(x);
+  };
+
+  const series = Array.from({ length: hours }, (_, i) => {
+    const r = rnd(i);
+    const downMin = i === Math.floor(hours / 2) ? 18 : Math.round(r * 14);
+    const runMin = 60 - downMin;
+    const produced = Math.round((runMin / 60) * idealPerHour * (0.85 + r * 0.2));
+    const rejected = Math.round(produced * (0.005 + r * 0.02));
+    return { hour: i, runMin, downMin, produced, rejected };
+  });
+
+  const maxProd = Math.max(...series.map((s) => s.produced), 1);
+  const totalDown = series.reduce((s, x) => s + x.downMin, 0);
+  const totalProduced = series.reduce((s, x) => s + x.produced, 0);
+
+  return (
+    <div className="space-y-4">
+      <Section title="Production Timeline · Units / Hour">
+        <div className="rounded-md border border-border bg-card p-4">
+          <div className="flex items-end justify-between text-[10px] text-muted-foreground mb-2">
+            <span>Total produced: <span className="text-foreground mono font-semibold">{totalProduced.toLocaleString()}</span></span>
+            <div className="flex items-center gap-3">
+              <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm bg-status-running inline-block" /> Good</span>
+              <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm bg-status-down inline-block" /> Rejected</span>
+            </div>
+          </div>
+          <div className="flex items-end gap-1.5 h-40">
+            {series.map((s) => {
+              const goodH = ((s.produced - s.rejected) / maxProd) * 100;
+              const rejH = (s.rejected / maxProd) * 100;
+              return (
+                <div key={s.hour} className="flex-1 flex flex-col items-center justify-end gap-1 group">
+                  <div className="w-full flex flex-col justify-end h-full" title={`H${s.hour + 1}: ${s.produced} units (${s.rejected} rej)`}>
+                    <div className="bg-status-down rounded-t-sm transition-all group-hover:opacity-80" style={{ height: `${rejH}%` }} />
+                    <div className="bg-status-running transition-all group-hover:opacity-80" style={{ height: `${goodH}%` }} />
+                  </div>
+                  <span className="text-[9px] mono text-muted-foreground">H{s.hour + 1}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Downtime Timeline · Minutes / Hour">
+        <div className="rounded-md border border-border bg-card p-4">
+          <div className="flex items-end justify-between text-[10px] text-muted-foreground mb-2">
+            <span>Total downtime: <span className="text-status-down mono font-semibold">{totalDown} min</span></span>
+            <div className="flex items-center gap-3">
+              <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm bg-status-running inline-block" /> Run</span>
+              <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm bg-status-down inline-block" /> Down</span>
+            </div>
+          </div>
+          <div className="flex items-end gap-1.5 h-32">
+            {series.map((s) => {
+              const runH = (s.runMin / 60) * 100;
+              const downH = (s.downMin / 60) * 100;
+              return (
+                <div key={s.hour} className="flex-1 flex flex-col items-center justify-end gap-1 group">
+                  <div className="w-full flex flex-col justify-end h-full" title={`H${s.hour + 1}: ${s.downMin} min down`}>
+                    <div className="bg-status-down rounded-t-sm" style={{ height: `${downH}%` }} />
+                    <div className="bg-status-running" style={{ height: `${runH}%` }} />
+                  </div>
+                  <span className="text-[9px] mono text-muted-foreground">H{s.hour + 1}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </Section>
+    </div>
+  );
+}
