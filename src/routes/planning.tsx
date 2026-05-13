@@ -6,10 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar as CalendarComp } from "@/components/ui/calendar";
 import { StatusPill } from "@/components/StatusPill";
-import { PLANTS, LINES, PLAN, BPRS, MACHINES, lineById, machineById } from "@/lib/mock-data";
+import { PLANTS, LINES, PLAN, BPRS, MACHINES, lineById, plantById, bprNoOf } from "@/lib/mock-data";
 import type { PlanItem } from "@/lib/mock-data";
-import { Calendar, Clock, Factory, Package, Layers, Gauge, Plus, ChevronRight, CircleCheck, CircleAlert, PlayCircle, XCircle, CheckCircle2, Hourglass } from "lucide-react";
+import { Calendar, Clock, Factory, Gauge, Plus, ChevronRight, CircleCheck, CircleAlert, PlayCircle, XCircle, CheckCircle2, Hourglass, Hash, Boxes, Target, Timer } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/planning")({
   head: () => ({ meta: [{ title: "Production Planning — FMCG MES" }] }),
@@ -38,22 +41,33 @@ function fmt(t?: string) {
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+function startOfMonth(d: Date) { return new Date(d.getFullYear(), d.getMonth(), 1); }
+function endOfMonth(d: Date)   { return new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999); }
+function fmtMonth(d: Date)     { return d.toLocaleDateString(undefined, { month: "short", year: "numeric" }); }
+
 function PlanningPage() {
   const [plantId, setPlantId] = useState(PLANTS[0].id);
   const [lineId, setLineId] = useState<string>("all");
+  const [month, setMonth] = useState<Date>(startOfMonth(new Date()));
   const [openId, setOpenId] = useState<string | null>(null);
 
   const plantLines = useMemo(() => LINES.filter((l) => l.plantId === plantId), [plantId]);
+  const plantProduct = plantLines[0]?.product ?? "";
+
   const filtered = useMemo(() => {
+    const from = startOfMonth(month).getTime();
+    const to = endOfMonth(month).getTime();
     return PLAN.filter((p) => {
       const line = lineById(p.lineId);
       if (!line || line.plantId !== plantId) return false;
       if (lineId !== "all" && p.lineId !== lineId) return false;
-      return true;
+      const t = new Date(p.scheduleStart).getTime();
+      return t >= from && t <= to;
     });
-  }, [plantId, lineId]);
+  }, [plantId, lineId, month]);
 
   const openPlan = openId ? PLAN.find((p) => p.id === openId) ?? null : null;
+  const t = themeFor(plantProduct);
 
   return (
     <div className="p-6 space-y-5">
@@ -62,7 +76,9 @@ function PlanningPage() {
         <div>
           <div className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Data Logger</div>
           <h1 className="text-2xl font-semibold tracking-tight mt-1">Production Planning</h1>
-          <p className="text-sm text-muted-foreground mt-1">Kanban view · plans synced from SAP · click a card for plan performance</p>
+          <p className="text-sm text-muted-foreground mt-1">
+            Plan = BPR × Line · {plantById(plantId)?.name} runs <span className={cn("font-medium", t.text)}>{plantProduct}</span> only · click a card for plan performance
+          </p>
         </div>
         <Button size="sm" className="gap-1.5"><Plus className="size-4" /> Add Order</Button>
       </div>
@@ -71,8 +87,13 @@ function PlanningPage() {
         <CardContent className="py-3 flex flex-wrap items-end gap-3">
           <Filter label="Plant">
             <Select value={plantId} onValueChange={(v) => { setPlantId(v); setLineId("all"); }}>
-              <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
-              <SelectContent>{PLANTS.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
+              <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {PLANTS.map((p) => {
+                  const prod = LINES.find((l) => l.plantId === p.id)?.product ?? "—";
+                  return <SelectItem key={p.id} value={p.id}>{p.name} · {prod}</SelectItem>;
+                })}
+              </SelectContent>
             </Select>
           </Filter>
           <Filter label="Line">
@@ -80,18 +101,32 @@ function PlanningPage() {
               <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Lines</SelectItem>
-                {plantLines.map((l) => <SelectItem key={l.id} value={l.id}>{l.name} · {l.product}</SelectItem>)}
+                {plantLines.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
               </SelectContent>
             </Select>
           </Filter>
-          <Filter label="Date">
-            <div className="h-9 px-3 rounded-md border border-border bg-background flex items-center gap-2 text-sm text-muted-foreground">
-              <Calendar className="size-4" /> Today · {new Date().toLocaleDateString()}
-            </div>
+          <Filter label="Month">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className="h-9 w-44 justify-start gap-2 font-normal">
+                  <Calendar className="size-4" /> {fmtMonth(month)}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <CalendarComp
+                  mode="single"
+                  selected={month}
+                  onSelect={(d) => d && setMonth(startOfMonth(d))}
+                  defaultMonth={month}
+                  initialFocus
+                  className={cn("p-3 pointer-events-auto")}
+                />
+              </PopoverContent>
+            </Popover>
           </Filter>
           <div className="flex-1" />
           <div className="text-xs text-muted-foreground flex items-center gap-2">
-            <Factory className="size-3.5" /> {plantLines.length} lines · {filtered.length} plans
+            <Factory className="size-3.5" /> {plantLines.length} line{plantLines.length !== 1 ? "s" : ""} · {filtered.length} plans
           </div>
         </CardContent>
       </Card>
@@ -161,36 +196,68 @@ function PlanCard({ plan, onClick }: { plan: PlanItem; onClick: () => void }) {
   const t = themeFor(product);
   const pct = plan.targetQty ? Math.min(100, Math.round((plan.actualQty / plan.targetQty) * 100)) : 0;
   const rejPct = plan.actualQty ? Math.min(100 - pct, Math.round((plan.rejectedQty / plan.targetQty) * 100)) : 0;
+  const isLive = plan.status === "active" || plan.status === "delayed";
+  const showActual = plan.status !== "scheduled";
 
   return (
     <button
       onClick={onClick}
       className={`w-full text-left rounded-md border border-border bg-card hover:border-primary/50 transition p-3 ring-1 ${t.ring} ${t.bg}`}
     >
+      {/* Top: BPR No + Product chip */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="font-semibold mono text-sm">{plan.batchNo}</div>
-          <div className="text-xs text-muted-foreground truncate mt-0.5">{plan.skuName}</div>
+          <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted-foreground">
+            <Hash className="size-3" /> BPR No.
+          </div>
+          <div className="font-semibold mono text-sm leading-tight mt-0.5 truncate">{bprNoOf(plan)}</div>
         </div>
         <Badge variant="outline" className={`${t.chip} text-[10px] uppercase tracking-wider shrink-0`}>{product}</Badge>
       </div>
 
-      <div className="mt-2.5 space-y-1 text-xs">
-        <Row icon={<Factory className="size-3" />} k="Line" v={line?.name ?? ""} />
-        <Row icon={<Layers className="size-3" />} k="Mould" v={plan.mould ?? "—"} />
-        <Row icon={<Calendar className="size-3" />} k="Sched" v={fmt(plan.scheduleStart)} mono />
-        {plan.actualStart && <Row icon={<Clock className="size-3" />} k="Actual" v={fmt(plan.actualStart)} mono />}
-        <Row icon={<Package className="size-3" />} k="Target" v={plan.targetQty.toLocaleString()} mono />
+      {/* SKU details */}
+      <div className="mt-2 rounded-md border border-border/60 bg-background/40 px-2 py-1.5">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+          <Boxes className="size-3" /> SKU
+        </div>
+        <div className="text-xs font-medium leading-tight mt-0.5 line-clamp-2">{plan.skuName}</div>
+        <div className="mono text-[10px] text-muted-foreground mt-0.5">
+          {plan.sku}{plan.mould ? ` · ${plan.mould}` : ""}
+        </div>
       </div>
 
-      {(plan.status === "active" || plan.status === "delayed" || plan.status === "completed" || plan.status === "aborted") && (
+      {/* Key fields */}
+      <div className="mt-2.5 space-y-1 text-xs">
+        <Row icon={<Factory className="size-3" />} k="Line" v={line?.name ?? ""} />
+        <Row icon={<Calendar className="size-3" />} k="Sched. Start" v={fmt(plan.scheduleStart)} mono />
+        {showActual && (
+          <Row
+            icon={<Clock className="size-3" />}
+            k="Actual"
+            v={plan.actualStart ? fmt(plan.actualStart) : "—"}
+            mono
+          />
+        )}
+        {isLive && plan.estCompletion && (
+          <Row icon={<Timer className="size-3" />} k="Est. End" v={fmt(plan.estCompletion)} mono />
+        )}
+        <Row
+          icon={<Target className="size-3" />}
+          k="Target Qty"
+          v={`${plan.targetQty.toLocaleString()} units`}
+          mono
+        />
+      </div>
+
+      {/* Progress */}
+      {(isLive || plan.status === "completed" || plan.status === "aborted") && (
         <div className="mt-3">
           <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-1">
-            <span>Progress</span>
+            <span>Progress · {pct}%</span>
             <span className="num">{plan.actualQty.toLocaleString()} / {plan.targetQty.toLocaleString()}</span>
           </div>
           <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden flex">
-            <div className="bg-status-running h-full" style={{ width: `${pct - rejPct}%` }} />
+            <div className="bg-status-running h-full" style={{ width: `${Math.max(0, pct - rejPct)}%` }} />
             <div className="bg-status-down h-full" style={{ width: `${rejPct}%` }} />
           </div>
         </div>

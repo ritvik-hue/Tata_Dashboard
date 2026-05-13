@@ -42,17 +42,26 @@ export interface BPR {
   steps: BPRStep[]; machines: string[];
 }
 
+// One plant = one product family
 export const PLANTS: Plant[] = [
-  { id: "P1", name: "Pune Plant", location: "Chakan, MH" },
-  { id: "P2", name: "Indore Plant", location: "Pithampur, MP" },
+  { id: "P1", name: "Pune Plant",      location: "Chakan, MH"     }, // Beverages
+  { id: "P2", name: "Indore Plant",    location: "Pithampur, MP"  }, // Cookies
+  { id: "P3", name: "Nashik Plant",    location: "Sinnar, MH"     }, // Soap
+  { id: "P4", name: "Mumbai Plant",    location: "Bhiwandi, MH"   }, // Masala
+  { id: "P5", name: "Bangalore Plant", location: "Hoskote, KA"    }, // Packet Juices
 ];
 
 export const LINES: Line[] = [
-  { id: "L1", plantId: "P1", name: "Soap Line 1", product: "Soap" },
+  // Pune — Beverages
   { id: "L2", plantId: "P1", name: "Beverage Line 1", product: "Beverages" },
-  { id: "L3", plantId: "P1", name: "Cookie Line 1", product: "Cookies" },
-  { id: "L4", plantId: "P2", name: "Masala Line 1", product: "Masala" },
-  { id: "L5", plantId: "P2", name: "Juice Line 1", product: "Packet Juices" },
+  // Indore — Cookies
+  { id: "L3", plantId: "P2", name: "Cookie Line 1",   product: "Cookies"   },
+  // Nashik — Soap
+  { id: "L1", plantId: "P3", name: "Soap Line 1",     product: "Soap"      },
+  // Mumbai — Masala
+  { id: "L4", plantId: "P4", name: "Masala Line 1",   product: "Masala"    },
+  // Bangalore — Packet Juices
+  { id: "L5", plantId: "P5", name: "Juice Line 1",    product: "Packet Juices" },
 ];
 
 const mkParam = (name: string, value: string, unit: string, spec: string, ok = true) => ({ name, value, unit, spec, ok });
@@ -231,3 +240,5 @@ export const rejectionPareto = () => {
 
 export const machineById = (id: string) => MACHINES.find((m) => m.id === id);
 export const lineById = (id: string) => LINES.find((l) => l.id === id);
+export const plantById = (id: string) => PLANTS.find((p) => p.id === id);
+export const bprNoOf = (p: PlanItem) => `BPR-${p.batchNo}`;
