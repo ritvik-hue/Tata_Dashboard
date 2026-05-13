@@ -335,8 +335,9 @@ function PlanDetail({ plan }: { plan: PlanItem }) {
         {/* RIGHT — Tabs */}
         <div className="overflow-y-auto p-5">
           <Tabs defaultValue="flow" className="w-full">
-            <TabsList className="grid grid-cols-2 w-full max-w-md">
+            <TabsList className="grid grid-cols-3 w-full max-w-xl">
               <TabsTrigger value="flow"><Factory className="size-4 mr-1.5" /> Line & Machine Flow</TabsTrigger>
+              <TabsTrigger value="timeline"><Timer className="size-4 mr-1.5" /> Timeline</TabsTrigger>
               <TabsTrigger value="bpr"><ChevronRight className="size-4 mr-1.5" /> BPR Steps</TabsTrigger>
             </TabsList>
 
