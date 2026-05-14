@@ -12,4 +12,9 @@ export default defineConfig({
   tanstackStart: {
     server: { entry: "server" },
   },
+  vite: {
+    server: {
+      allowedHosts: ["app-760cf1fd.iocompute.ai", "fmcg-poc.iocompute.ai"],
+    },
+  },
 });

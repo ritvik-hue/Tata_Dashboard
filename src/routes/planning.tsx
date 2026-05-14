@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComp } from "@/components/ui/calendar";
 import { StatusPill } from "@/components/StatusPill";
-import { PLANTS, LINES, PLAN, BPRS, MACHINES, lineById, plantById, bprNoOf } from "@/lib/mock-data";
+import { PLANTS, LINES, PLAN, BPRS, MACHINES, lineById, bprNoOf } from "@/lib/mock-data";
 import type { PlanItem, BPR, BPRStep } from "@/lib/mock-data";
 import { Calendar, Clock, Factory, Plus, ChevronRight, CircleCheck, CircleAlert, PlayCircle, XCircle, CheckCircle2, Hourglass, Hash, Boxes, Target, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -55,7 +55,6 @@ function PlanningPage() {
   const [openId, setOpenId] = useState<string | null>(null);
 
   const plantLines = useMemo(() => LINES.filter((l) => l.plantId === plantId), [plantId]);
-  const plantProduct = plantLines[0]?.product ?? "";
 
   const filtered = useMemo(() => {
     const from = startOfMonth(month).getTime();
@@ -70,7 +69,6 @@ function PlanningPage() {
   }, [plantId, lineId, month]);
 
   const openPlan = openId ? PLAN.find((p) => p.id === openId) ?? null : null;
-  const t = themeFor(plantProduct);
 
   if (loading) return <PageSkeleton kpis={0} rows={6} />;
 
@@ -82,9 +80,6 @@ function PlanningPage() {
         <div>
           <div className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Data Logger</div>
           <h1 className="text-2xl font-semibold tracking-tight mt-1">Production Planning</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Plan = BPR × Line · {plantById(plantId)?.name} runs <span className={cn("font-medium", t.text)}>{plantProduct}</span> only · click a card for plan performance
-          </p>
         </div>
         <Button size="sm" className="gap-1.5"><Plus className="size-4" /> Add Order</Button>
       </div>

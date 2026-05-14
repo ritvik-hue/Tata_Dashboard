@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { z } from "zod";
+import { PLANTS, plantById, LINES as MD_LINES } from "@/lib/mock-data";
+import { PlantSelector } from "@/components/PlantSelector";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -10,6 +13,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { AnalysisTab } from "@/components/ProductionAnalysis";
+import { KpiCard } from "@/components/KpiCard";
 import { cn } from "@/lib/utils";
 import {
   PROD_LINES, oeeTrend, productionVsPlan, hoursAnalysis, downtimePareto,
@@ -17,16 +21,19 @@ import {
   type ProdLine, type ProdMachine, type Recommendation, type RecCategory, type RecPriority,
 } from "@/data/production";
 import {
-  ResponsiveContainer, LineChart, Line, AreaChart, Area, BarChart, Bar,
+  ResponsiveContainer, LineChart, Line, AreaChart, Area, BarChart, Bar, Cell,
   XAxis, YAxis, Tooltip, CartesianGrid, Legend, ComposedChart, ReferenceLine,
 } from "recharts";
 import {
   Activity, AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Clock,
-  Factory, Lightbulb, TrendingUp, X, Zap, Filter, Info, Sparkles,
+  Factory, Lightbulb, TrendingUp, X, Zap, Filter, Info, Sparkles, ArrowRight, Gauge,
 } from "lucide-react";
+
+const productionSearch = z.object({ plant: z.string().optional() });
 
 export const Route = createFileRoute("/production")({
   head: () => ({ meta: [{ title: "Production Console — FMCG MES" }] }),
+  validateSearch: productionSearch,
   component: ProductionPage,
 });
 
@@ -36,16 +43,19 @@ const fmtINR = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 function ProductionPage() {
   const loading = useInitialLoad(400);
   const [tab, setTab] = useState<"live" | "analysis" | "recommend">("live");
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: "/production" });
+  const plantId = search.plant && PLANTS.some((p) => p.id === search.plant) ? search.plant : undefined;
+  const setPlant = (id: string | undefined) => navigate({ search: id ? { plant: id } : {} });
+
   if (loading) return <PageSkeleton kpis={6} rows={5} />;
 
   return (
     <div className="p-6 space-y-4">
-      <div>
-        <div className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Analysis</div>
-        <h1 className="text-2xl font-semibold tracking-tight mt-1">Production</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Live machine throughput · OEE trends · Smart recommendations across all 5 product lines
-        </p>
+      <div className="flex items-center gap-3 flex-wrap">
+        <h1 className="text-xl font-semibold tracking-tight">Production</h1>
+        {plantId && <span className="text-xs text-muted-foreground">{plantById(plantId)?.name}</span>}
+        <PlantSelector value={plantId} onChange={setPlant} label="" />
       </div>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
@@ -55,9 +65,9 @@ function ProductionPage() {
           <TabsTrigger value="recommend">Recommendations</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="live" className="mt-4 space-y-4"><LiveTab /></TabsContent>
+        <TabsContent value="live" className="mt-4 space-y-4"><LiveTab plantId={plantId} /></TabsContent>
         <TabsContent value="analysis" className="mt-4 space-y-4"><AnalysisTab /></TabsContent>
-        <TabsContent value="recommend" className="mt-4 space-y-4"><RecommendTab /></TabsContent>
+        <TabsContent value="recommend" className="mt-4 space-y-4"><RecommendTab plantId={plantId} /></TabsContent>
       </Tabs>
     </div>
   );
@@ -65,35 +75,252 @@ function ProductionPage() {
 
 /* ═══════════════════ TAB 1 — LIVE DASHBOARD ═══════════════════ */
 
-function LiveTab() {
-  const [selectedId, setSelectedId] = useState(PROD_LINES[0].id);
-  const [tick, setTick] = useState(0);
-  const [updatedAgo, setUpdatedAgo] = useState(0);
+function LiveTab({ plantId }: { plantId?: string }) {
+  if (!plantId) return <AllPlantsLiveView />;
+  return <SinglePlantLiveView plantId={plantId} />;
+}
 
-  useEffect(() => {
-    const t = setInterval(() => { setTick((t) => t + 1); setUpdatedAgo(0); }, 30_000);
-    const t2 = setInterval(() => setUpdatedAgo((s) => s + 1), 1000);
-    return () => { clearInterval(t); clearInterval(t2); };
+/* ─── All Plants — plant-vs-plant comparison ─── */
+
+function AllPlantsLiveView() {
+  const navigate = useNavigate({ from: "/production" });
+  const setPlant = (pid: string) => navigate({ search: { plant: pid } });
+
+  const rows = useMemo(() => {
+    return PLANTS.map((p) => {
+      const lns = PROD_LINES.filter((l) => l.plant === p.name);
+      if (!lns.length) return null;
+      const n = lns.length;
+      const oee = lns.reduce((s, l) => s + l.oee, 0) / n;
+      const a = lns.reduce((s, l) => s + l.availability, 0) / n;
+      const perf = lns.reduce((s, l) => s + l.performance, 0) / n;
+      const qq = lns.reduce((s, l) => s + l.quality, 0) / n;
+      const running = lns.filter((l) => l.status === "running" || l.status === "slow").length;
+      const output = lns.reduce((s, l) => s + l.outputNow, 0);
+      const target = lns.reduce((s, l) => s + l.outputTarget, 0);
+      const alerts = lns.reduce((s, l) => s + l.alerts.length, 0);
+      const product = lns[0].product;
+      const status: "ok" | "warn" | "down" =
+        lns.some((l) => l.status === "down") ? "down"
+        : lns.some((l) => l.status === "slow" || l.status === "ccp_alert" || l.status === "changeover") ? "warn"
+        : "ok";
+      return { plant: p, n, oee, a, p: perf, q: qq, running, output, target, alerts, product, status };
+    }).filter(Boolean) as Array<{
+      plant: typeof PLANTS[number]; n: number; oee: number; a: number; p: number; q: number;
+      running: number; output: number; target: number; alerts: number; product: string;
+      status: "ok" | "warn" | "down";
+    }>;
   }, []);
 
-  const line = PROD_LINES.find((l) => l.id === selectedId)!;
+  const groupOEE = rows.reduce((s, r) => s + r.oee, 0) / rows.length;
+  const totalOutput = rows.reduce((s, r) => s + r.output, 0);
+  const totalTarget = rows.reduce((s, r) => s + r.target, 0);
+  const totalLines = rows.reduce((s, r) => s + r.n, 0);
+  const activeLines = rows.reduce((s, r) => s + r.running, 0);
+  const totalAlerts = rows.reduce((s, r) => s + r.alerts, 0);
+  const attain = totalTarget ? totalOutput / totalTarget : 0;
+
+  const sorted = [...rows].sort((a, b) => b.oee - a.oee);
+  const best = sorted[0];
+  const worst = sorted[sorted.length - 1];
+  const chartData = rows.map((r) => ({
+    id: r.plant.id,
+    plant: r.plant.name.replace(" Plant", ""),
+    OEE: r.oee,
+    fill: r.oee >= groupOEE + 0.02 ? "var(--chart-fill-green)"
+      : r.oee <= groupOEE - 0.02 ? "var(--chart-fill-amber)"
+      : "var(--primary)",
+  }));
 
   return (
     <div className="space-y-4">
-      {/* Refresh indicator */}
-      <div className="flex items-center justify-between text-xs">
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <span className="text-status-running pulse-dot" />
-          <span>Live · auto-refresh 30s</span>
-          <span className="text-muted-foreground/60">· Updated {updatedAgo}s ago</span>
-        </div>
-        <span className="text-muted-foreground">Tick #{tick}</span>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <KpiCard
+          label="Group OEE"
+          value={pct(groupOEE)}
+          accent="primary"
+          icon={<Gauge className="size-4" />}
+          hint={`avg of ${rows.length} plants`}
+        />
+        <KpiCard
+          label="Output Today"
+          value={totalOutput.toLocaleString()}
+          unit={`/ ${totalTarget.toLocaleString()} units`}
+          accent={attain >= 0.85 ? "running" : "warning"}
+          icon={<TrendingUp className="size-4" />}
+          hint={`${pct(attain)} of plan`}
+        />
+        <KpiCard
+          label="Active Lines"
+          value={activeLines.toString()}
+          unit={`/ ${totalLines} lines`}
+          accent="running"
+          icon={<Activity className="size-4" />}
+        />
+        <KpiCard
+          label="Open Alerts"
+          value={totalAlerts.toString()}
+          accent={totalAlerts === 0 ? "running" : "warning"}
+          icon={<AlertTriangle className="size-4" />}
+          hint="across all plants · 30 min"
+        />
       </div>
 
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <Card className="lg:col-span-2 bg-surface">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm">OEE by Plant</CardTitle>
+              <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                Avg {pct(groupOEE)}
+              </span>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="plant" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+                  <YAxis
+                    domain={[0, 1]}
+                    tickFormatter={(v) => `${Math.round(v * 100)}%`}
+                    tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                  />
+                  <Tooltip
+                    contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
+                    formatter={(v: number) => `${(v * 100).toFixed(1)}%`}
+                  />
+                  <ReferenceLine y={groupOEE} stroke="var(--muted-foreground)" strokeDasharray="3 3" />
+                  <Bar
+                    dataKey="OEE"
+                    radius={[4, 4, 0, 0]}
+                    barSize={28}
+                    cursor="pointer"
+                    onClick={(d: { id?: string }) => d?.id && setPlant(d.id)}
+                  >
+                    {chartData.map((d, i) => <Cell key={i} fill={d.fill} />)}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="space-y-3">
+          <Card className="bg-surface">
+            <CardHeader className="pb-2"><CardTitle className="text-sm">Best Plant</CardTitle></CardHeader>
+            <CardContent>
+              <button onClick={() => setPlant(best.plant.id)} className="text-left w-full">
+                <div className="text-xs text-muted-foreground">{best.plant.location}</div>
+                <div className="text-base font-semibold mt-0.5 hover:text-primary transition">{best.plant.name}</div>
+                <div className="num text-2xl font-semibold text-status-running mt-1">{pct(best.oee)}</div>
+                <div className="text-[10px] uppercase tracking-wider text-status-running">OEE · {best.product}</div>
+              </button>
+            </CardContent>
+          </Card>
+          <Card className="bg-surface">
+            <CardHeader className="pb-2"><CardTitle className="text-sm">Lowest Plant</CardTitle></CardHeader>
+            <CardContent>
+              <button onClick={() => setPlant(worst.plant.id)} className="text-left w-full">
+                <div className="text-xs text-muted-foreground">{worst.plant.location}</div>
+                <div className="text-base font-semibold mt-0.5 hover:text-primary transition">{worst.plant.name}</div>
+                <div className="num text-2xl font-semibold text-status-warning mt-1">{pct(worst.oee)}</div>
+                <div className="text-[10px] uppercase tracking-wider text-status-warning">OEE · {worst.alerts} open alert{worst.alerts === 1 ? "" : "s"}</div>
+              </button>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      <Card className="bg-surface">
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Plants · drill down</CardTitle></CardHeader>
+        <CardContent className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground border-b border-border">
+                <th className="text-left font-medium py-2 pr-3">Plant</th>
+                <th className="text-left font-medium py-2 pr-3">Product</th>
+                <th className="text-right font-medium py-2 pr-3">OEE</th>
+                <th className="text-right font-medium py-2 pr-3">A</th>
+                <th className="text-right font-medium py-2 pr-3">P</th>
+                <th className="text-right font-medium py-2 pr-3">Q</th>
+                <th className="text-right font-medium py-2 pr-3">Lines</th>
+                <th className="text-right font-medium py-2 pr-3">Output</th>
+                <th className="text-right font-medium py-2 pr-3">Alerts</th>
+                <th className="text-right font-medium py-2 pr-3"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr
+                  key={r.plant.id}
+                  onClick={() => setPlant(r.plant.id)}
+                  className="border-b border-border last:border-0 hover:bg-sidebar-accent/40 cursor-pointer transition"
+                >
+                  <td className="py-3 pr-3">
+                    <div className="flex items-center gap-2">
+                      <Factory className="size-4 text-primary" />
+                      <div>
+                        <div className="font-medium">{r.plant.name}</div>
+                        <div className="text-[11px] text-muted-foreground">{r.plant.location}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="py-3 pr-3 text-muted-foreground">{r.product}</td>
+                  <td className="py-3 pr-3 text-right num font-semibold">{pct(r.oee)}</td>
+                  <td className="py-3 pr-3 text-right num text-muted-foreground">{pct(r.a)}</td>
+                  <td className="py-3 pr-3 text-right num text-muted-foreground">{pct(r.p)}</td>
+                  <td className="py-3 pr-3 text-right num text-muted-foreground">{pct(r.q)}</td>
+                  <td className="py-3 pr-3 text-right num">{r.running}/{r.n}</td>
+                  <td className="py-3 pr-3 text-right num">{r.output.toLocaleString()}</td>
+                  <td className="py-3 pr-3 text-right num">
+                    {r.alerts > 0
+                      ? <span className="text-status-warning">{r.alerts}</span>
+                      : <span className="text-muted-foreground">—</span>}
+                  </td>
+                  <td className="py-3 pr-3 text-right">
+                    <ArrowRight className="size-4 inline-block text-muted-foreground" />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+/* ─── Single plant — operational view (carousel + line flow + machines) ─── */
+
+function SinglePlantLiveView({ plantId }: { plantId: string }) {
+  const plantName = plantById(plantId)?.name;
+  const lines = useMemo(
+    () => (plantName ? PROD_LINES.filter((l) => l.plant === plantName) : PROD_LINES),
+    [plantName],
+  );
+  const [selectedId, setSelectedId] = useState(lines[0]?.id ?? PROD_LINES[0].id);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    if (!lines.find((l) => l.id === selectedId)) setSelectedId(lines[0]?.id ?? PROD_LINES[0].id);
+  }, [lines, selectedId]);
+
+  useEffect(() => {
+    const t = setInterval(() => setTick((t) => t + 1), 30_000);
+    return () => clearInterval(t);
+  }, []);
+
+  const line = lines.find((l) => l.id === selectedId) ?? lines[0] ?? PROD_LINES[0];
+  if (!line) return null;
+
+  return (
+    <div className="space-y-4">
       {/* Row 1 — Line carousel */}
       <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1">
-        {PROD_LINES.map((l) => (
-          <LineCard key={l.id} line={l} selected={l.id === selectedId} onClick={() => setSelectedId(l.id)} tick={tick} />
+        {lines.map((l) => (
+          <LineCard key={l.id} line={l} selected={l.id === line.id} onClick={() => setSelectedId(l.id)} tick={tick} />
         ))}
       </div>
 
@@ -124,12 +351,13 @@ function LineCard({ line, selected, onClick, tick }: { line: ProdLine; selected:
     down:       { label: "Down",        cls: "text-status-down bg-status-down/15 border-status-down/40" },
   };
   const s = statusMap[line.status];
+  const plantId = MD_LINES.find((l) => l.id === line.id)?.plantId;
 
   return (
-    <button
+    <div
       onClick={onClick}
       className={cn(
-        "min-w-[260px] text-left rounded-lg border bg-card p-4 transition shrink-0",
+        "min-w-[260px] text-left rounded-lg border bg-card p-4 transition shrink-0 cursor-pointer relative",
         selected ? "border-primary ring-2 ring-primary/30 glow-primary" : "border-border hover:border-primary/50",
       )}
     >
@@ -150,7 +378,18 @@ function LineCard({ line, selected, onClick, tick }: { line: ProdLine; selected:
         </div>
         <Sparkline data={line.spark} className="w-24 h-10" tick={tick} />
       </div>
-    </button>
+      {plantId && (
+        <Link
+          to="/bpr"
+          search={{ plant: plantId, line: line.id }}
+          onClick={(e) => e.stopPropagation()}
+          title={`Open BPR Timeline · ${line.name}`}
+          className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md border border-border bg-card/80 backdrop-blur px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground hover:border-primary/50 transition"
+        >
+          BPR <ArrowRight className="size-3" />
+        </Link>
+      )}
+    </div>
   );
 }
 
@@ -327,18 +566,23 @@ function Sparkline({ data, className, tick = 0 }: { data: number[]; className?: 
 
 /* ═══════════════════ TAB 3 — RECOMMENDATIONS ═══════════════════ */
 
-function RecommendTab() {
-  const [plant, setPlant] = useState("all");
+function RecommendTab({ plantId }: { plantId?: string }) {
   const [line, setLine] = useState("all");
   const [category, setCategory] = useState<RecCategory | "all">("all");
   const [priority, setPriority] = useState<RecPriority | "all">("all");
   const [states, setStates] = useState<Record<string, "open" | "accepted" | "snoozed" | "dismissed">>({});
 
+  const plantName = plantId ? plantById(plantId)?.name : undefined;
+  const lineOptions = useMemo(
+    () => (plantName ? PROD_LINES.filter((l) => l.plant === plantName) : PROD_LINES),
+    [plantName],
+  );
+
   const filtered = RECOMMENDATIONS.filter((r) => {
     if (line !== "all" && r.lineId !== line) return false;
-    if (plant !== "all") {
+    if (plantName) {
       const ln = PROD_LINES.find((l) => l.id === r.lineId);
-      if (!ln?.plant.toLowerCase().startsWith(plant)) return false;
+      if (ln?.plant !== plantName) return false;
     }
     if (category !== "all" && r.category !== category) return false;
     if (priority !== "all" && r.priority !== priority) return false;
@@ -358,11 +602,7 @@ function RecommendTab() {
     <div className="space-y-4">
       {/* Filters */}
       <div className="flex flex-wrap gap-2 items-end">
-        <FilterSelect value={plant} onChange={setPlant} label="Plant" options={[
-          { v: "all", l: "All" }, { v: "pune", l: "Pune" }, { v: "indore", l: "Indore" },
-          { v: "nashik", l: "Nashik" }, { v: "mumbai", l: "Mumbai" }, { v: "bangalore", l: "Bangalore" },
-        ]} />
-        <FilterSelect value={line} onChange={setLine} label="Line" options={[{ v: "all", l: "All" }, ...PROD_LINES.map((l) => ({ v: l.id, l: l.name }))]} />
+        <FilterSelect value={line} onChange={setLine} label="Line" options={[{ v: "all", l: "All" }, ...lineOptions.map((l) => ({ v: l.id, l: l.name }))]} />
         <FilterSelect value={priority} onChange={(v) => setPriority(v as RecPriority | "all")} label="Priority" options={[
           { v: "all", l: "All" }, { v: "high", l: "High" }, { v: "med", l: "Med" }, { v: "low", l: "Low" },
         ]} />

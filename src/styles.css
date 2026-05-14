@@ -41,6 +41,10 @@
   --color-status-warning: var(--status-warning);
   --color-status-changeover: var(--status-changeover);
 
+  --color-chart-fill-green: var(--chart-fill-green);
+  --color-chart-fill-amber: var(--chart-fill-amber);
+  --color-chart-fill-red: var(--chart-fill-red);
+
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -57,106 +61,130 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-/* Dark first — industrial cockpit */
+/* Dark first — brand cockpit palette */
 :root {
   --radius: 0.5rem;
 
-  --background: oklch(0.16 0.02 240);
-  --foreground: oklch(0.95 0.01 240);
-  --surface: oklch(0.20 0.02 240);
-  --surface-elevated: oklch(0.24 0.02 240);
+  /* Base surfaces (brand) */
+  --background: #051936;          /* brand: page background */
+  --surface: #1A3156;             /* brand: tile/widget */
+  --surface-elevated: #24426E;    /* lifted card */
 
-  --card: oklch(0.20 0.02 240);
-  --card-foreground: oklch(0.95 0.01 240);
-  --popover: oklch(0.22 0.02 240);
-  --popover-foreground: oklch(0.95 0.01 240);
+  --card: #1A3156;
+  --card-foreground: #E8EFF7;
+  --popover: #24426E;
+  --popover-foreground: #E8EFF7;
 
-  --primary: oklch(0.78 0.15 195);          /* cyan */
-  --primary-foreground: oklch(0.16 0.02 240);
-  --secondary: oklch(0.28 0.02 240);
-  --secondary-foreground: oklch(0.95 0.01 240);
-  --muted: oklch(0.26 0.02 240);
-  --muted-foreground: oklch(0.65 0.02 240);
-  --accent: oklch(0.78 0.18 75);            /* amber */
-  --accent-foreground: oklch(0.16 0.02 240);
-  --destructive: oklch(0.65 0.24 25);
-  --destructive-foreground: oklch(0.98 0 0);
+  --foreground: #E8EFF7;
+  --secondary: #24426E;
+  --secondary-foreground: #E8EFF7;
+  --muted: #1F3960;
+  --muted-foreground: #8FA3BD;
 
-  --border: oklch(0.30 0.02 240);
-  --input: oklch(0.28 0.02 240);
-  --ring: oklch(0.78 0.15 195);
+  /* Brand accent ladder */
+  --primary: #00AAFF;             /* Azure Blue */
+  --primary-foreground: #051936;
+  --accent: #3CC2C0;              /* Izo Teal */
+  --accent-foreground: #051936;
+  --destructive: #E54B4A;
+  --destructive-foreground: #FFFFFF;
 
-  --status-running: oklch(0.75 0.18 145);   /* green */
-  --status-idle: oklch(0.70 0.02 240);
-  --status-down: oklch(0.65 0.24 25);       /* red */
-  --status-warning: oklch(0.78 0.18 75);    /* amber */
-  --status-changeover: oklch(0.70 0.18 280);/* violet */
+  --border: #2A4774;
+  --input: #2A4774;
+  --ring: #00AAFF;
 
-  --chart-1: oklch(0.78 0.15 195);
-  --chart-2: oklch(0.78 0.18 75);
-  --chart-3: oklch(0.75 0.18 145);
-  --chart-4: oklch(0.70 0.18 280);
-  --chart-5: oklch(0.65 0.24 25);
+  /* Status — semantic, brand-aligned where possible */
+  --status-running: #58D399;
+  --status-idle: #6E89A8;
+  --status-down: #E54B4A;
+  --status-warning: #F1893F;      /* brand Orange */
+  --status-changeover: #9F7BE0;
 
-  --sidebar: oklch(0.13 0.02 240);
-  --sidebar-foreground: oklch(0.85 0.01 240);
-  --sidebar-primary: oklch(0.78 0.15 195);
-  --sidebar-primary-foreground: oklch(0.16 0.02 240);
-  --sidebar-accent: oklch(0.22 0.02 240);
-  --sidebar-accent-foreground: oklch(0.95 0.01 240);
-  --sidebar-border: oklch(0.24 0.02 240);
-  --sidebar-ring: oklch(0.78 0.15 195);
+  /* Chart-fill variants — equal to status in dark mode (full vibrancy on navy).
+     Used for large coloured surfaces (bars, plant tiles) so we can soften them
+     in light mode without touching the small pills/badges. */
+  --chart-fill-green: var(--status-running);
+  --chart-fill-amber: var(--status-warning);
+  --chart-fill-red: var(--status-down);
 
-  --gradient-primary: linear-gradient(135deg, oklch(0.78 0.15 195), oklch(0.70 0.18 220));
-  --shadow-glow: 0 0 24px -6px color-mix(in oklab, oklch(0.78 0.15 195) 50%, transparent);
+  /* Charts — rotation through the brand palette */
+  --chart-1: #00AAFF;             /* Azure Blue */
+  --chart-2: #F1893F;             /* Orange */
+  --chart-3: #3CC2C0;             /* Izo Teal */
+  --chart-4: #40BEFF;             /* Light Blue */
+  --chart-5: #144CA7;             /* Cobalt Blue */
+
+  --sidebar: #02132C;             /* slightly deeper than background */
+  --sidebar-foreground: #C8D4E5;
+  --sidebar-primary: #00AAFF;
+  --sidebar-primary-foreground: #051936;
+  --sidebar-accent: #1A3156;
+  --sidebar-accent-foreground: #E8EFF7;
+  --sidebar-border: #1A3156;
+  --sidebar-ring: #00AAFF;
+
+  --gradient-primary: linear-gradient(135deg, #00AAFF, #144CA7);
+  --shadow-glow: 0 0 24px -6px color-mix(in oklab, #00AAFF 50%, transparent);
 }
 
+/* Light — solid colors, sharp text, clean white surfaces (no overlay/faded look) */
 .light {
-  --background: oklch(0.99 0.005 240);
-  --foreground: oklch(0.18 0.02 240);
-  --surface: oklch(0.97 0.005 240);
-  --surface-elevated: oklch(1 0 0);
+  --background: oklch(1 0 0);                  /* clean white */
+  --foreground: oklch(0.18 0.02 245);          /* sharp deep navy text */
+  --surface: oklch(0.975 0 0);                 /* faint gray for content areas */
+  --surface-elevated: oklch(1 0 0);            /* white cards stand out */
 
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.02 240);
+  --card-foreground: oklch(0.18 0.02 245);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.02 240);
+  --popover-foreground: oklch(0.18 0.02 245);
 
-  --primary: oklch(0.55 0.16 210);
+  --secondary: oklch(0.95 0.008 240);
+  --secondary-foreground: oklch(0.18 0.02 245);
+  --muted: oklch(0.95 0.006 240);
+  --muted-foreground: oklch(0.42 0.02 245);
+
+  /* Brand-aligned, solid (Tailwind 500–600 territory) */
+  --primary: oklch(0.55 0.17 220);             /* solid Cobalt-leaning blue */
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.94 0.01 240);
-  --secondary-foreground: oklch(0.18 0.02 240);
-  --muted: oklch(0.95 0.01 240);
-  --muted-foreground: oklch(0.45 0.02 240);
-  --accent: oklch(0.65 0.18 60);
+  --accent: oklch(0.62 0.13 200);              /* solid Izo Teal */
   --accent-foreground: oklch(0.99 0 0);
-  --destructive: oklch(0.58 0.24 25);
+  --destructive: oklch(0.58 0.22 25);          /* solid red */
   --destructive-foreground: oklch(0.99 0 0);
 
-  --border: oklch(0.90 0.01 240);
-  --input: oklch(0.92 0.01 240);
-  --ring: oklch(0.55 0.16 210);
+  --border: oklch(0.89 0.008 240);             /* visible but neutral */
+  --input: oklch(0.90 0.008 240);
+  --ring: oklch(0.55 0.17 220);
 
-  --status-running: oklch(0.58 0.18 145);
-  --status-idle: oklch(0.55 0.02 240);
-  --status-down: oklch(0.58 0.24 25);
-  --status-warning: oklch(0.65 0.18 60);
-  --status-changeover: oklch(0.55 0.18 280);
+  /* Status — solid, not pastel */
+  --status-running: oklch(0.58 0.16 145);      /* solid green */
+  --status-idle: oklch(0.55 0.02 245);
+  --status-down: oklch(0.58 0.22 25);          /* solid red */
+  --status-warning: oklch(0.66 0.16 60);       /* solid orange */
+  --status-changeover: oklch(0.55 0.18 285);   /* solid violet */
 
-  --chart-1: oklch(0.55 0.16 210);
-  --chart-2: oklch(0.65 0.18 60);
-  --chart-3: oklch(0.58 0.18 145);
-  --chart-4: oklch(0.55 0.18 280);
-  --chart-5: oklch(0.58 0.24 25);
+  /* Chart-fill identical to status — sharp, solid colors in light mode. */
+  --chart-fill-green: var(--status-running);
+  --chart-fill-amber: var(--status-warning);
+  --chart-fill-red:   var(--status-down);
 
-  --sidebar: oklch(0.97 0.005 240);
-  --sidebar-foreground: oklch(0.18 0.02 240);
-  --sidebar-primary: oklch(0.55 0.16 210);
+  --chart-1: oklch(0.55 0.17 220);
+  --chart-2: oklch(0.66 0.16 60);
+  --chart-3: oklch(0.58 0.16 145);
+  --chart-4: oklch(0.55 0.18 285);
+  --chart-5: oklch(0.58 0.22 25);
+
+  --sidebar: oklch(0.975 0 0);
+  --sidebar-foreground: oklch(0.18 0.02 245);
+  --sidebar-primary: oklch(0.55 0.17 220);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.93 0.01 240);
-  --sidebar-accent-foreground: oklch(0.18 0.02 240);
-  --sidebar-border: oklch(0.90 0.01 240);
-  --sidebar-ring: oklch(0.55 0.16 210);
+  --sidebar-accent: oklch(0.94 0.008 240);
+  --sidebar-accent-foreground: oklch(0.18 0.02 245);
+  --sidebar-border: oklch(0.89 0.008 240);
+  --sidebar-ring: oklch(0.55 0.17 220);
+
+  --gradient-primary: linear-gradient(135deg, oklch(0.55 0.17 220), oklch(0.42 0.17 230));
+  --shadow-glow: 0 0 24px -6px color-mix(in oklab, oklch(0.55 0.17 220) 45%, transparent);
 }
 
 @layer base {

@@ -9,15 +9,28 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as SustainabilityRouteImport } from './routes/sustainability'
+import { Route as SafetyRouteImport } from './routes/safety'
 import { Route as RejectionRouteImport } from './routes/rejection'
 import { Route as QualityRouteImport } from './routes/quality'
 import { Route as ProductionRouteImport } from './routes/production'
 import { Route as PlanningRouteImport } from './routes/planning'
 import { Route as MaintenanceRouteImport } from './routes/maintenance'
 import { Route as DowntimeRouteImport } from './routes/downtime'
+import { Route as CxoRouteImport } from './routes/cxo'
 import { Route as BprRouteImport } from './routes/bpr'
 import { Route as IndexRouteImport } from './routes/index'
 
+const SustainabilityRoute = SustainabilityRouteImport.update({
+  id: '/sustainability',
+  path: '/sustainability',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SafetyRoute = SafetyRouteImport.update({
+  id: '/safety',
+  path: '/safety',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RejectionRoute = RejectionRouteImport.update({
   id: '/rejection',
   path: '/rejection',
@@ -48,6 +61,11 @@ const DowntimeRoute = DowntimeRouteImport.update({
   path: '/downtime',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CxoRoute = CxoRouteImport.update({
+  id: '/cxo',
+  path: '/cxo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BprRoute = BprRouteImport.update({
   id: '/bpr',
   path: '/bpr',
@@ -62,80 +80,115 @@ const IndexRoute = IndexRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/bpr': typeof BprRoute
+  '/cxo': typeof CxoRoute
   '/downtime': typeof DowntimeRoute
   '/maintenance': typeof MaintenanceRoute
   '/planning': typeof PlanningRoute
   '/production': typeof ProductionRoute
   '/quality': typeof QualityRoute
   '/rejection': typeof RejectionRoute
+  '/safety': typeof SafetyRoute
+  '/sustainability': typeof SustainabilityRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/bpr': typeof BprRoute
+  '/cxo': typeof CxoRoute
   '/downtime': typeof DowntimeRoute
   '/maintenance': typeof MaintenanceRoute
   '/planning': typeof PlanningRoute
   '/production': typeof ProductionRoute
   '/quality': typeof QualityRoute
   '/rejection': typeof RejectionRoute
+  '/safety': typeof SafetyRoute
+  '/sustainability': typeof SustainabilityRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/bpr': typeof BprRoute
+  '/cxo': typeof CxoRoute
   '/downtime': typeof DowntimeRoute
   '/maintenance': typeof MaintenanceRoute
   '/planning': typeof PlanningRoute
   '/production': typeof ProductionRoute
   '/quality': typeof QualityRoute
   '/rejection': typeof RejectionRoute
+  '/safety': typeof SafetyRoute
+  '/sustainability': typeof SustainabilityRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/bpr'
+    | '/cxo'
     | '/downtime'
     | '/maintenance'
     | '/planning'
     | '/production'
     | '/quality'
     | '/rejection'
+    | '/safety'
+    | '/sustainability'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/bpr'
+    | '/cxo'
     | '/downtime'
     | '/maintenance'
     | '/planning'
     | '/production'
     | '/quality'
     | '/rejection'
+    | '/safety'
+    | '/sustainability'
   id:
     | '__root__'
     | '/'
     | '/bpr'
+    | '/cxo'
     | '/downtime'
     | '/maintenance'
     | '/planning'
     | '/production'
     | '/quality'
     | '/rejection'
+    | '/safety'
+    | '/sustainability'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BprRoute: typeof BprRoute
+  CxoRoute: typeof CxoRoute
   DowntimeRoute: typeof DowntimeRoute
   MaintenanceRoute: typeof MaintenanceRoute
   PlanningRoute: typeof PlanningRoute
   ProductionRoute: typeof ProductionRoute
   QualityRoute: typeof QualityRoute
   RejectionRoute: typeof RejectionRoute
+  SafetyRoute: typeof SafetyRoute
+  SustainabilityRoute: typeof SustainabilityRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/sustainability': {
+      id: '/sustainability'
+      path: '/sustainability'
+      fullPath: '/sustainability'
+      preLoaderRoute: typeof SustainabilityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/safety': {
+      id: '/safety'
+      path: '/safety'
+      fullPath: '/safety'
+      preLoaderRoute: typeof SafetyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/rejection': {
       id: '/rejection'
       path: '/rejection'
@@ -178,6 +231,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DowntimeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cxo': {
+      id: '/cxo'
+      path: '/cxo'
+      fullPath: '/cxo'
+      preLoaderRoute: typeof CxoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/bpr': {
       id: '/bpr'
       path: '/bpr'
@@ -198,13 +258,26 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BprRoute: BprRoute,
+  CxoRoute: CxoRoute,
   DowntimeRoute: DowntimeRoute,
   MaintenanceRoute: MaintenanceRoute,
   PlanningRoute: PlanningRoute,
   ProductionRoute: ProductionRoute,
   QualityRoute: QualityRoute,
   RejectionRoute: RejectionRoute,
+  SafetyRoute: SafetyRoute,
+  SustainabilityRoute: SustainabilityRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

@@ -10,38 +10,36 @@ import { cn } from "@/lib/utils";
 
 type Drawer = { open: boolean; title: string; rows: { time: string; ref: string; qty: string; reason: string; by: string }[] };
 
-const PLANTS = [
-  { v: "pune", l: "Pune Plant · Cookies" },
-  { v: "nashik", l: "Nashik Plant · Beverages" },
-  { v: "mumbai", l: "Mumbai Plant · Soap" },
-  { v: "indore", l: "Indore Plant · Masala" },
-  { v: "bangalore", l: "Bengaluru Plant · Packet Juices" },
-];
-const LINES_BY_PLANT: Record<string, string[]> = {
-  pune: ["Cookie Line 1", "Cookie Line 2"],
-  nashik: ["Beverage Line 1"],
-  mumbai: ["Soap Line 1"],
-  indore: ["Masala Line 1"],
-  bangalore: ["Juice Line 1"],
+import { LINES as MD_LINES, MACHINES as MD_MACHINES, plantById } from "@/lib/mock-data";
+
+const SLUG_TO_PID: Record<string, string> = {
+  pune: "P1", indore: "P2", nashik: "P3", mumbai: "P4", bangalore: "P5",
 };
-const MACHINES_BY_PLANT: Record<string, string[]> = {
-  pune: ["Planetary Mixer", "Rotary Moulder", "Tunnel Oven", "Cooling Conveyor", "HFFS Flow Wrap", "Check Weigher"],
-  nashik: ["Syrup Mixer", "Filler", "Capper", "Labeler", "Shrink Wrap", "Case Packer"],
-  mumbai: ["Saponifier", "Vacuum Dryer", "Plodder", "Stamper", "Wrapper", "Carton Pack"],
-  indore: ["Grinder", "Blender", "Sieve", "VFFS Filler", "MD Sealer", "Carton Pack"],
-  bangalore: ["UHT Sterilizer", "Aseptic Filler", "Straw Applicator", "Carton Former", "Shrink Wrap", "Palletizer"],
-};
+
+const PLANTS = Object.entries(SLUG_TO_PID).map(([slug, pid]) => {
+  const plant = plantById(pid);
+  const product = MD_LINES.find((l) => l.plantId === pid)?.product ?? "";
+  return { v: slug, l: `${plant?.name ?? slug} · ${product}` };
+});
+
+const LINES_BY_PLANT: Record<string, string[]> = Object.fromEntries(
+  Object.entries(SLUG_TO_PID).map(([slug, pid]) => [
+    slug,
+    MD_LINES.filter((l) => l.plantId === pid).map((l) => l.name),
+  ]),
+);
+
+const MACHINES_BY_PLANT: Record<string, string[]> = Object.fromEntries(
+  Object.entries(SLUG_TO_PID).map(([slug, pid]) => {
+    const lineIds = new Set(MD_LINES.filter((l) => l.plantId === pid).map((l) => l.id));
+    const names = [...new Set(MD_MACHINES.filter((m) => lineIds.has(m.lineId)).map((m) => m.name))];
+    return [slug, names];
+  }),
+);
+// Slug keys map to real plant→product per mock-data.
 const DEFECTS_BY_PLANT: Record<string, { name: string; y: number; color: string }[]> = {
+  // Pune → Beverages
   pune: [
-    { name: "Broken (vision)", y: 151, color: "#a78bfa" },
-    { name: "Under-weight", y: 51, color: "#f472b6" },
-    { name: "Seal failure", y: 34, color: "#14b8a6" },
-    { name: "Color variation", y: 24, color: "#22c55e" },
-    { name: "Shape defect", y: 23, color: "#0ea5e9" },
-    { name: "Burnt L*", y: 22, color: "#fb923c" },
-    { name: "Date code", y: 12, color: "#94a3b8" },
-  ],
-  nashik: [
     { name: "Cap torque low", y: 132, color: "#a78bfa" },
     { name: "Under-fill", y: 88, color: "#f472b6" },
     { name: "Foam over-fill", y: 56, color: "#fb923c" },
@@ -50,7 +48,18 @@ const DEFECTS_BY_PLANT: Record<string, { name: string; y: number; color: string 
     { name: "Date code", y: 18, color: "#0ea5e9" },
     { name: "Cracked bottle", y: 10, color: "#94a3b8" },
   ],
-  mumbai: [
+  // Indore → Cookies
+  indore: [
+    { name: "Broken (vision)", y: 151, color: "#a78bfa" },
+    { name: "Under-weight", y: 51, color: "#f472b6" },
+    { name: "Seal failure", y: 34, color: "#14b8a6" },
+    { name: "Color variation", y: 24, color: "#22c55e" },
+    { name: "Shape defect", y: 23, color: "#0ea5e9" },
+    { name: "Burnt L*", y: 22, color: "#fb923c" },
+    { name: "Date code", y: 12, color: "#94a3b8" },
+  ],
+  // Nashik → Soap
+  nashik: [
     { name: "Bar weight drift", y: 148, color: "#a78bfa" },
     { name: "Soft bar", y: 92, color: "#f472b6" },
     { name: "Crack", y: 64, color: "#fb923c" },
@@ -59,7 +68,8 @@ const DEFECTS_BY_PLANT: Record<string, { name: string; y: number; color: string 
     { name: "Wrap failure", y: 18, color: "#0ea5e9" },
     { name: "Date code", y: 12, color: "#94a3b8" },
   ],
-  indore: [
+  // Mumbai → Masala
+  mumbai: [
     { name: "Under-weight", y: 142, color: "#a78bfa" },
     { name: "O₂ high", y: 98, color: "#f472b6" },
     { name: "Seal failure", y: 64, color: "#fb923c" },
@@ -68,6 +78,7 @@ const DEFECTS_BY_PLANT: Record<string, { name: string; y: number; color: string 
     { name: "Particle size off", y: 18, color: "#0ea5e9" },
     { name: "Date code", y: 10, color: "#94a3b8" },
   ],
+  // Bangalore → Packet Juices
   bangalore: [
     { name: "Leaker", y: 168, color: "#a78bfa" },
     { name: "Seal fail", y: 104, color: "#f472b6" },

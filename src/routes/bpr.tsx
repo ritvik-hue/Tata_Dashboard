@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,8 +19,14 @@ import {
 } from "lucide-react";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 
+const bprSearch = z.object({
+  plant: z.string().optional(),
+  line: z.string().optional(),
+});
+
 export const Route = createFileRoute("/bpr")({
   head: () => ({ meta: [{ title: "BPR Timeline — FMCG MES" }] }),
+  validateSearch: bprSearch,
   component: BPRPage,
 });
 
@@ -32,8 +39,13 @@ const fmtDate = (t: string) =>
 
 function BPRPage() {
   const loading = useInitialLoad(500);
-  const [plantId, setPlantId] = useState<string>("all");
-  const [lineId, setLineId] = useState<string>("all");
+  const search = Route.useSearch();
+  const [plantId, setPlantId] = useState<string>(
+    search.plant && PLANTS.some((p) => p.id === search.plant) ? search.plant : "all",
+  );
+  const [lineId, setLineId] = useState<string>(
+    search.line && LINES.some((l) => l.id === search.line) ? search.line : "all",
+  );
   const [tab, setTab] = useState<"active" | "completed">("active");
   const [activeBprId, setActiveBprId] = useState<string | null>(null);
   const [drillMachineId, setDrillMachineId] = useState<string | null>(null);
@@ -79,7 +91,6 @@ function BPRPage() {
         <div>
           <div className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Batch Production Record</div>
           <h1 className="text-2xl font-semibold tracking-tight mt-1">BPR Timeline</h1>
-          <p className="text-sm text-muted-foreground mt-1">Live and historical batch records · click any machine in the flow to drill into its timeline</p>
         </div>
         <div className="flex items-center gap-2">
           <Select value={plantId} onValueChange={(v) => { setPlantId(v); setLineId("all"); setActiveBprId(null); }}>

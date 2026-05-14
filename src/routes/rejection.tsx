@@ -144,7 +144,6 @@ function RejectionPage() {
       <div>
         <div className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Data Logger</div>
         <h1 className="text-2xl font-semibold tracking-tight mt-1">Rejection Logger</h1>
-        <p className="text-sm text-muted-foreground mt-1">Plant → Line → Machine · log rejection qty against each production event &amp; inspect parameter timeseries</p>
       </div>
 
       {/* Filters + Summary */}

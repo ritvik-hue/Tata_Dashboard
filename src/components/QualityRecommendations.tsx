@@ -62,7 +62,7 @@ const sp = (...n: number[]) => n;
 const SEED: Rec[] = [
   // COOKIES — Pune Plant · Cookie Line 1
   { id: "Q-CK1", category: "spec_drift", priority: "high", status: "open", variant: "B",
-    plant: "Pune Plant", line: "Cookie Line 1", machine: "Tunnel Oven", ageMin: 4,
+    plant: "Indore Plant", line: "Cookie Line 1", machine: "Tunnel Oven", ageMin: 4,
     title: "Z3 oven drift caused 23 broken-cookie rejects",
     description: "Replace Z3 element at 14:15 changeover and revert film speed.",
     triggers: [
@@ -91,7 +91,7 @@ const SEED: Rec[] = [
     },
   },
   { id: "Q-CK2", category: "release_hold_reject", priority: "high", status: "open", variant: "A",
-    plant: "Pune Plant", line: "Cookie Line 1", machine: "Batch B240514-03", ageMin: 18,
+    plant: "Indore Plant", line: "Cookie Line 1", machine: "Batch B240514-03", ageMin: 18,
     title: "B240514-03 ready for release — all CCPs signed, FPY 96.2%",
     description: "BPR complete, all 4 CCPs signed, FPY above target 95%. Ready for QA release.",
     triggers: [
@@ -103,7 +103,7 @@ const SEED: Rec[] = [
     estImpact: "Release 8,640 units · ₹648,000 inventory move",
   },
   { id: "Q-CK3", category: "spc_action", priority: "medium", status: "open", variant: "A",
-    plant: "Pune Plant", line: "Cookie Line 1", machine: "Check Weigher", ageMin: 32,
+    plant: "Indore Plant", line: "Cookie Line 1", machine: "Check Weigher", ageMin: 32,
     title: "Cpk 1.42 → 1.6+ achievable with moulder die inspection",
     description: "Weight variance trending — die wear suspected on stations 3 & 7.",
     triggers: [
@@ -114,7 +114,7 @@ const SEED: Rec[] = [
     estImpact: "Cpk +0.18 · reject rate −0.4%",
   },
   { id: "Q-CK4", category: "predictive_stability", priority: "medium", status: "open", variant: "A",
-    plant: "Pune Plant", line: "Cookie Line 1", machine: "Flour Supplier · Atta Co", ageMin: 80,
+    plant: "Indore Plant", line: "Cookie Line 1", machine: "Flour Supplier · Atta Co", ageMin: 80,
     title: "Supplier moisture drifting +0.8% over 5 lots",
     description: "Incoming RM moisture trending up — affects dough hydration and bake colour.",
     triggers: [
@@ -124,7 +124,7 @@ const SEED: Rec[] = [
     estImpact: "FPY +0.6% next 5 lots",
   },
   { id: "Q-CK5", category: "compliance_capa", priority: "low", status: "open", variant: "A",
-    plant: "Pune Plant", line: "Cookie Line 1", machine: "Line", ageMin: 120,
+    plant: "Indore Plant", line: "Cookie Line 1", machine: "Line", ageMin: 120,
     title: "Nut variant next: lateral flow swab + ultrasonic die clean mandatory",
     description: "Allergen flag triggered for upcoming SKU. Wash + verification required.",
     triggers: [{ name: "Allergen flag", value: "Tree nut", spec: "Wet wash + swab", spark: sp(0, 0, 0, 0, 1), ok: false }],
@@ -134,7 +134,7 @@ const SEED: Rec[] = [
 
   // BEVERAGES — Nashik Plant · Beverage Line 1
   { id: "Q-BV1", category: "spec_drift", priority: "high", status: "open", variant: "B",
-    plant: "Nashik Plant", line: "Beverage Line 1", machine: "Carbonator", ageMin: 6,
+    plant: "Pune Plant", line: "Beverage Line 1", machine: "Carbonator", ageMin: 6,
     title: "CO₂ cylinder running low caused 18 under-fill rejects",
     description: "Switch to cylinder bank B and verify carbonation 3.7–3.9 vol post-change.",
     triggers: [
@@ -155,7 +155,7 @@ const SEED: Rec[] = [
     },
   },
   { id: "Q-BV2", category: "predictive_stability", priority: "high", status: "open", variant: "A",
-    plant: "Nashik Plant", line: "Beverage Line 1", machine: "Pasteuriser", ageMin: 2,
+    plant: "Pune Plant", line: "Beverage Line 1", machine: "Pasteuriser", ageMin: 2,
     title: "PHE divert event 2 min ago — verify temp control, run challenge test",
     description: "Outlet temp dipped to 88°C briefly. Confirm divert valve seated and run thermal challenge.",
     triggers: [
@@ -166,7 +166,7 @@ const SEED: Rec[] = [
     estImpact: "Avoid hold of 2,400 units · ₹192,000",
   },
   { id: "Q-BV3", category: "spc_action", priority: "medium", status: "open", variant: "A",
-    plant: "Nashik Plant", line: "Beverage Line 1", machine: "Rotary Capper", ageMin: 22,
+    plant: "Pune Plant", line: "Beverage Line 1", machine: "Rotary Capper", ageMin: 22,
     title: "Head 4 torque Cpk 1.18 — recalibrate head, check cap supplier batch",
     description: "Head 4 torque drift +1.5 Ncm above other heads — possible spring fatigue or off-spec caps.",
     triggers: [
@@ -177,7 +177,7 @@ const SEED: Rec[] = [
     estImpact: "Cpk +0.20 · leak risk −60%",
   },
   { id: "Q-BV4", category: "release_hold_reject", priority: "medium", status: "open", variant: "A",
-    plant: "Nashik Plant", line: "Beverage Line 1", machine: "Batch B240514-02", ageMin: 45,
+    plant: "Pune Plant", line: "Beverage Line 1", machine: "Batch B240514-02", ageMin: 45,
     title: "B240514-02 awaiting incubation — provisional release possible",
     description: "BPR complete, micro pending. Provisional release with hold-at-trade allowed.",
     triggers: [{ name: "BPR completeness", value: "100%", spec: "100%", spark: sp(60, 80, 95, 100), ok: true }],
@@ -185,7 +185,7 @@ const SEED: Rec[] = [
     estImpact: "Cycle time −18 hr",
   },
   { id: "Q-BV5", category: "compliance_capa", priority: "low", status: "open", variant: "A",
-    plant: "Nashik Plant", line: "Beverage Line 1", machine: "Capper", ageMin: 95,
+    plant: "Pune Plant", line: "Beverage Line 1", machine: "Capper", ageMin: 95,
     title: "Cola → Lemon: taste panel + full CIP (75 min) pre-release",
     description: "Flavour change requires full CIP and trained taste-panel sign-off.",
     triggers: [{ name: "Flavour change", value: "Cola→Lemon", spec: "Full CIP", spark: sp(0, 0, 1), ok: false }],
@@ -195,7 +195,7 @@ const SEED: Rec[] = [
 
   // SOAP — Mumbai Plant · Soap Line 1
   { id: "Q-SP1", category: "spec_drift", priority: "high", status: "open", variant: "B",
-    plant: "Mumbai Plant", line: "Soap Line 1", machine: "Plodder", ageMin: 8,
+    plant: "Nashik Plant", line: "Soap Line 1", machine: "Plodder", ageMin: 8,
     title: "Vacuum loss caused 14 cracked-bar rejects",
     description: "Clean vacuum filter immediately and reverify −720 to −730 mmHg before resuming.",
     triggers: [
@@ -216,7 +216,7 @@ const SEED: Rec[] = [
     },
   },
   { id: "Q-SP2", category: "release_hold_reject", priority: "high", status: "open", variant: "A",
-    plant: "Mumbai Plant", line: "Soap Line 1", machine: "Batch B240514-01", ageMin: 12,
+    plant: "Nashik Plant", line: "Soap Line 1", machine: "Batch B240514-01", ageMin: 12,
     title: "B240514-01 ready for release — 4 CCPs signed, FPY 98.1%",
     description: "All 4 CCPs signed, FPY above target. Ready for QA release.",
     triggers: [
@@ -227,7 +227,7 @@ const SEED: Rec[] = [
     estImpact: "Release 12,000 bars · ₹360,000",
   },
   { id: "Q-SP3", category: "spc_action", priority: "medium", status: "open", variant: "A",
-    plant: "Mumbai Plant", line: "Soap Line 1", machine: "Saponification", ageMin: 28,
+    plant: "Nashik Plant", line: "Soap Line 1", machine: "Saponification", ageMin: 28,
     title: "Reduce temp 92 → 87°C — free alkali trending up",
     description: "Free alkali approaching 0.10% spec — reduce reactor temperature to slow saponification.",
     triggers: [
@@ -238,7 +238,7 @@ const SEED: Rec[] = [
     estImpact: "Avoid 1 batch hold · ₹85,000",
   },
   { id: "Q-SP4", category: "predictive_stability", priority: "low", status: "open", variant: "A",
-    plant: "Mumbai Plant", line: "Soap Line 1", machine: "Oil Supplier · Vegro", ageMin: 240,
+    plant: "Nashik Plant", line: "Soap Line 1", machine: "Oil Supplier · Vegro", ageMin: 240,
     title: "FFA in incoming oil drifting up — supplier review",
     description: "Free fatty acids trending up over last 8 lots. Long-term shelf-life risk.",
     triggers: [{ name: "FFA", value: "0.18%", spec: "<0.20%", spark: sp(0.10, 0.12, 0.13, 0.15, 0.16, 0.18), ok: true }],
@@ -248,7 +248,7 @@ const SEED: Rec[] = [
 
   // MASALA — Indore Plant · Masala Line 1
   { id: "Q-MS1", category: "spec_drift", priority: "high", status: "open", variant: "B",
-    plant: "Indore Plant", line: "Masala Line 1", machine: "VFFS", ageMin: 5,
+    plant: "Mumbai Plant", line: "Masala Line 1", machine: "VFFS", ageMin: 5,
     title: "N₂ flow drop caused 47 O₂-high rejects",
     description: "Change N₂ cylinder bank and verify residual O₂ < 2% before resuming pack.",
     triggers: [
@@ -270,7 +270,7 @@ const SEED: Rec[] = [
     },
   },
   { id: "Q-MS2", category: "compliance_capa", priority: "high", status: "open", variant: "A",
-    plant: "Indore Plant", line: "Masala Line 1", machine: "Line", ageMin: 30,
+    plant: "Mumbai Plant", line: "Masala Line 1", machine: "Line", ageMin: 30,
     title: "Sesame next: 40 min allergen wet wash + swab + QA sign-off",
     description: "Allergen changeover triggered. Mandatory wet wash and verification.",
     triggers: [{ name: "Allergen flag", value: "Sesame", spec: "Full wash", spark: sp(0, 0, 1), ok: false }],
@@ -278,7 +278,7 @@ const SEED: Rec[] = [
     estImpact: "Cross-allergen recall risk eliminated",
   },
   { id: "Q-MS3", category: "spc_action", priority: "medium", status: "open", variant: "A",
-    plant: "Indore Plant", line: "Masala Line 1", machine: "Metal Detector", ageMin: 60,
+    plant: "Mumbai Plant", line: "Masala Line 1", machine: "Metal Detector", ageMin: 60,
     title: "MD challenge drifting — recalibrate sensitivity",
     description: "Last 3 challenges showed marginal Fe detection — recalibrate before next batch.",
     triggers: [
@@ -289,7 +289,7 @@ const SEED: Rec[] = [
     estImpact: "FSSAI compliance maintained",
   },
   { id: "Q-MS4", category: "predictive_stability", priority: "low", status: "open", variant: "A",
-    plant: "Indore Plant", line: "Masala Line 1", machine: "Chilli Supplier · Spice Co", ageMin: 180,
+    plant: "Mumbai Plant", line: "Masala Line 1", machine: "Chilli Supplier · Spice Co", ageMin: 180,
     title: "ASTA in current lot 76 vs target 80 — adjust recipe +2%",
     description: "Lower colour value than target — interim recipe boost to maintain visual.",
     triggers: [{ name: "ASTA value", value: "76", spec: "≥80", spark: sp(82, 81, 80, 78, 77, 76), ok: false }],
@@ -299,7 +299,7 @@ const SEED: Rec[] = [
 
   // PACKET JUICES — Bengaluru Plant · Juice Line 1
   { id: "Q-JU1", category: "spec_drift", priority: "high", status: "open", variant: "B",
-    plant: "Bengaluru Plant", line: "Juice Line 1", machine: "Aseptic Filler", ageMin: 7,
+    plant: "Bangalore Plant", line: "Juice Line 1", machine: "Aseptic Filler", ageMin: 7,
     title: "H₂O₂ approaching 0.5 ppm — raise tunnel temp +4°C",
     description: "6 leaker rejects last hour. Raise sterilant tunnel temp to ensure full evaporation.",
     triggers: [
@@ -321,7 +321,7 @@ const SEED: Rec[] = [
     },
   },
   { id: "Q-JU2", category: "predictive_stability", priority: "high", status: "open", variant: "A",
-    plant: "Bengaluru Plant", line: "Juice Line 1", machine: "Cartridge Filter", ageMin: 14,
+    plant: "Bangalore Plant", line: "Juice Line 1", machine: "Cartridge Filter", ageMin: 14,
     title: "ΔP 0.62 bar > 0.5 spec — replace cartridge now",
     description: "Filter approaching saturation; replace before next batch to avoid bypass risk.",
     triggers: [
@@ -332,7 +332,7 @@ const SEED: Rec[] = [
     estImpact: "Bypass risk 0 · 1 batch loss avoided ₹85,000",
   },
   { id: "Q-JU3", category: "release_hold_reject", priority: "medium", status: "open", variant: "A",
-    plant: "Bengaluru Plant", line: "Juice Line 1", machine: "Batch B240514-05", ageMin: 50,
+    plant: "Bangalore Plant", line: "Juice Line 1", machine: "Batch B240514-05", ageMin: 50,
     title: "B240514-05 awaiting incubation (5d @ 30°C) — release at day-5 if pass",
     description: "UHT log complete. Standard incubation in progress.",
     triggers: [{ name: "UHT log", value: "Complete", spec: "Complete", spark: sp(0, 50, 100), ok: true }],
@@ -340,7 +340,7 @@ const SEED: Rec[] = [
     estImpact: "Standard release path",
   },
   { id: "Q-JU4", category: "spc_action", priority: "medium", status: "open", variant: "A",
-    plant: "Bengaluru Plant", line: "Juice Line 1", machine: "UHT", ageMin: 110,
+    plant: "Bangalore Plant", line: "Juice Line 1", machine: "UHT", ageMin: 110,
     title: "Steam regulator inspection — 2 divert events this week",
     description: "Repeated divert events suggest regulator instability. Schedule inspection.",
     triggers: [

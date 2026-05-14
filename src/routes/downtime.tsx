@@ -89,7 +89,6 @@ function DowntimePage() {
         <div>
           <div className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Data Logger</div>
           <h1 className="text-2xl font-semibold tracking-tight mt-1">Downtime Logger</h1>
-          <p className="text-sm text-muted-foreground mt-1">Machine timeline · severity · reason — drill into a row to see prior production &amp; parameter variation</p>
         </div>
       </div>
 

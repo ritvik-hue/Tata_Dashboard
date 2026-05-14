@@ -1,17 +1,22 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useMemo, useState, useEffect, useRef } from "react";
+import { z } from "zod";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChevronRight, Zap, Package, AlertTriangle, Gauge, Droplet, Activity, Calendar } from "lucide-react";
-import { PLANTS, LINES, MACHINES, lineById } from "@/lib/mock-data";
+import { PLANTS, LINES, MACHINES, lineById, plantById } from "@/lib/mock-data";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
+import { PlantSelector } from "@/components/PlantSelector";
 import HighchartsReact from "highcharts-react-official";
 import Highcharts from "highcharts";
 import { applyChartTheme } from "@/lib/chartTheme";
 
+const maintenanceSearch = z.object({ plant: z.string().optional() });
+
 export const Route = createFileRoute("/maintenance")({
   head: () => ({ meta: [{ title: "Maintenance & EMS — FMCG MES" }] }),
+  validateSearch: maintenanceSearch,
   component: MaintenancePage,
 });
 
@@ -87,11 +92,24 @@ function buildTree(): Row[] {
 function MaintenancePage() {
   const loading = useInitialLoad(400);
   const [duration, setDuration] = useState("Current Month");
-  const tree = useMemo(buildTree, []);
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: "/maintenance" });
+  const plantId = search.plant && PLANTS.some((p) => p.id === search.plant) ? search.plant : undefined;
+  const setPlant = (id: string | undefined) => navigate({ search: id ? { plant: id } : {} });
+
+  const fullTree = useMemo(buildTree, []);
+  const tree = useMemo(
+    () => (plantId ? fullTree.filter((p) => p.id === plantId) : fullTree),
+    [fullTree, plantId],
+  );
   const [open, setOpen] = useState<Set<string>>(new Set(["P1"]));
   const [chartFor, setChartFor] = useState<string | null>(null);
 
   useEffect(() => { applyChartTheme(); }, []);
+
+  useEffect(() => {
+    if (plantId) setOpen((prev) => new Set(prev).add(plantId));
+  }, [plantId]);
 
   const toggle = (id: string) =>
     setOpen((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -103,12 +121,10 @@ function MaintenancePage() {
 
   return (
     <div className="p-6 space-y-4">
-      <div>
-        <div className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Analysis · Maintenance</div>
-        <h1 className="text-2xl font-semibold tracking-tight mt-1">Maintenance & EMS</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Plant → Line → Machine drill-down. Energy, production, rejection, SEC, water and contribution KPIs.
-        </p>
+      <div className="flex items-center gap-3 flex-wrap">
+        <h1 className="text-xl font-semibold tracking-tight">Maintenance & EMS</h1>
+        {plantId && <span className="text-xs text-muted-foreground">{plantById(plantId)?.name}</span>}
+        <PlantSelector value={plantId} onChange={setPlant} label="" />
       </div>
 
       {/* Duration filter */}
@@ -139,11 +155,16 @@ function MaintenancePage() {
         <Stat label="Specific Energy Consumption" value={(totals.kwh * 1000 / (totals.production || 1)).toFixed(2)} unit="Wh/Unit" delta={20.7} icon={<Activity className="size-4" />} tone="warning" />
       </div>
 
+      {/* All-plants comparison (only when no plant filter) */}
+      {!plantId && <PlantComparisonStrip tree={fullTree} onPick={setPlant} />}
+
       {/* Hierarchy table */}
       <Card className="bg-surface">
         <CardContent className="pt-5">
           <div className="flex items-center justify-between mb-3">
-            <div className="text-sm font-semibold">Plants → Lines → Machines</div>
+            <div className="text-sm font-semibold">
+              {plantId ? "Lines → Machines" : "Plants → Lines → Machines"}
+            </div>
             <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">Avg PF</span>
               <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-down" /> &lt; 0.85</span>
@@ -167,15 +188,16 @@ function MaintenancePage() {
                 </tr>
               </thead>
               <tbody>
-                {tree.map((plant) => (
+                {(plantId && tree[0] ? tree[0].children : tree).map((row) => (
                   <RowGroup
-                    key={plant.id}
-                    row={plant}
+                    key={row.id}
+                    row={row}
+                    levelOffset={plantId ? -1 : 0}
                     open={open}
                     toggle={toggle}
                     chartFor={chartFor}
                     setChartFor={setChartFor}
-                    totalKwhAll={totalKwhAll}
+                    totalKwhAll={plantId && tree[0] ? tree[0].kpi.kwh || 1 : totalKwhAll}
                   />
                 ))}
               </tbody>
@@ -187,9 +209,103 @@ function MaintenancePage() {
   );
 }
 
+// ---------- All-plants comparison strip ----------
+function PlantComparisonStrip({ tree, onPick }: { tree: Row[]; onPick: (id: string) => void }) {
+  const rows = tree.map((p) => ({
+    plant: p,
+    sec: p.kpi.production ? +(p.kpi.kwh * 1000 / p.kpi.production).toFixed(1) : 0,
+    kwh: p.kpi.kwh,
+    production: p.kpi.production,
+    wasted: p.kpi.wasted,
+    pf: p.kpi.pf,
+    water: p.kpi.water,
+  }));
+  const avgSEC = rows.reduce((s, r) => s + r.sec, 0) / rows.length;
+  const sorted = [...rows].sort((a, b) => a.sec - b.sec);
+  const best = sorted[0];
+  const worst = sorted[sorted.length - 1];
+
+  const chartOptions: Highcharts.Options = {
+    chart: { type: "bar", backgroundColor: "transparent", height: 220 },
+    title: { text: undefined },
+    xAxis: {
+      categories: rows.map((r) => r.plant.name.replace(" Plant", "")),
+      labels: { style: { fontSize: "11px" } },
+    },
+    yAxis: {
+      title: { text: "Wh / unit", style: { fontSize: "10px" } },
+      labels: { style: { fontSize: "10px" } },
+      plotLines: [{ value: avgSEC, color: "#888", dashStyle: "Dash", width: 1, label: { text: `avg ${avgSEC.toFixed(1)}`, style: { fontSize: "9px" } } }],
+    },
+    legend: { enabled: false },
+    tooltip: { pointFormat: "<b>{point.y:.1f} Wh/unit</b><br/><span style=\"font-size:9px;color:#888\">click to drill in</span>" },
+    plotOptions: {
+      bar: {
+        borderRadius: 3,
+        cursor: "pointer",
+        dataLabels: { enabled: true, format: "{y:.0f}", style: { fontSize: "10px" } },
+        point: {
+          events: {
+            click: function () {
+              const pid = (this as Highcharts.Point & { custom?: { plantId?: string } }).custom?.plantId;
+              if (pid) onPick(pid);
+            },
+          },
+        },
+      },
+    },
+    series: [{
+      type: "bar",
+      name: "SEC",
+      data: rows.map((r) => ({
+        y: r.sec,
+        color: r.sec <= avgSEC - 50 ? "#10b981" : r.sec >= avgSEC + 50 ? "#ef4444" : "#3b82f6",
+        custom: { plantId: r.plant.id },
+      })),
+    }],
+    credits: { enabled: false },
+  };
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <Card className="bg-surface lg:col-span-2">
+        <CardContent className="pt-4">
+          <div className="flex items-center justify-between mb-2">
+            <div className="text-sm font-medium">Specific Energy Consumption · by Plant</div>
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground">lower = better</span>
+          </div>
+          <HighchartsReact highcharts={Highcharts} options={chartOptions} />
+        </CardContent>
+      </Card>
+      <div className="space-y-3">
+        <Card className="bg-surface">
+          <CardContent className="pt-4">
+            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Most Efficient</div>
+            <button onClick={() => onPick(best.plant.id)} className="text-left w-full">
+              <div className="text-base font-semibold mt-1 hover:text-primary transition">{best.plant.name}</div>
+              <div className="num text-2xl font-semibold text-status-running mt-1">{best.sec.toFixed(0)}</div>
+              <div className="text-[10px] uppercase tracking-wider text-status-running">Wh/unit · PF {best.pf.toFixed(2)}</div>
+            </button>
+          </CardContent>
+        </Card>
+        <Card className="bg-surface">
+          <CardContent className="pt-4">
+            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Most Energy-Hungry</div>
+            <button onClick={() => onPick(worst.plant.id)} className="text-left w-full">
+              <div className="text-base font-semibold mt-1 hover:text-primary transition">{worst.plant.name}</div>
+              <div className="num text-2xl font-semibold text-status-warning mt-1">{worst.sec.toFixed(0)}</div>
+              <div className="text-[10px] uppercase tracking-wider text-status-warning">Wh/unit · {worst.wasted.toLocaleString()} kWh wasted</div>
+            </button>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
 // ---------- Recursive row renderer ----------
 function RowGroup({
-  row, open, toggle, chartFor, setChartFor, totalKwhAll,
+  row, open, toggle, chartFor, setChartFor, totalKwhAll, levelOffset = 0,
 }: {
   row: Row;
   open: Set<string>;
@@ -197,11 +313,13 @@ function RowGroup({
   chartFor: string | null;
   setChartFor: (id: string | null) => void;
   totalKwhAll: number;
+  levelOffset?: number;
 }) {
   const isOpen = open.has(row.id);
   const showChart = chartFor === row.id;
-  const indent = row.level === 0 ? 0 : row.level === 1 ? 24 : 48;
-  const bg = row.level === 0 ? "bg-surface-elevated/40 font-semibold" : row.level === 1 ? "bg-surface/40" : "";
+  const effLevel = Math.max(0, row.level + levelOffset);
+  const indent = effLevel === 0 ? 0 : effLevel === 1 ? 24 : 48;
+  const bg = effLevel === 0 ? "bg-surface-elevated/40 font-semibold" : effLevel === 1 ? "bg-surface/40" : "";
   const hasChildren = row.children.length > 0;
 
   return (
@@ -216,13 +334,25 @@ function RowGroup({
             ) : (
               <span className="w-5" />
             )}
-            <button
-              onClick={() => setChartFor(showChart ? null : row.id)}
-              className={`text-left ${showChart ? "text-primary" : "hover:text-primary"} transition-colors`}
-            >
-              <div className="leading-tight">{row.name}</div>
-              {row.subtitle && <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-normal">{row.subtitle}</div>}
-            </button>
+            {row.level === 1 ? (
+              <Link
+                to="/bpr"
+                search={{ plant: LINES.find((l) => l.id === row.id)?.plantId, line: row.id }}
+                title={`Open BPR Timeline · ${row.name}`}
+                className="text-left hover:text-primary transition-colors"
+              >
+                <div className="leading-tight">{row.name}</div>
+                {row.subtitle && <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-normal">{row.subtitle}</div>}
+              </Link>
+            ) : (
+              <button
+                onClick={() => setChartFor(showChart ? null : row.id)}
+                className={`text-left ${showChart ? "text-primary" : "hover:text-primary"} transition-colors`}
+              >
+                <div className="leading-tight">{row.name}</div>
+                {row.subtitle && <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-normal">{row.subtitle}</div>}
+              </button>
+            )}
           </div>
         </td>
         <td className="py-2.5 text-right num">{row.kpi.kwh.toLocaleString()}</td>
@@ -249,6 +379,7 @@ function RowGroup({
         <RowGroup
           key={child.id}
           row={child}
+          levelOffset={levelOffset}
           open={open}
           toggle={toggle}
           chartFor={chartFor}

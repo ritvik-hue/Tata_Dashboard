@@ -2,10 +2,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet, Link, createRootRouteWithContext, useRouter, HeadContent, Scripts,
 } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { PanelLeft, PanelLeftClose } from "lucide-react";
 import appCss from "../styles.css?url";
 import { ThemeProvider } from "@/lib/theme";
+import { PersonaProvider } from "@/lib/persona";
 import { AppSidebar } from "@/components/AppSidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ProfileSwitcher } from "@/components/ProfileSwitcher";
 import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
@@ -74,27 +78,53 @@ function RootShell({ children }: { children: React.ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const [collapsed, setCollapsed] = useState(false);
+
+  // Hydrate from localStorage after mount (SSR-safe).
+  useEffect(() => {
+    const saved = typeof window !== "undefined" ? window.localStorage.getItem("sidebar-collapsed") : null;
+    if (saved === "1") setCollapsed(true);
+  }, []);
+
+  const toggle = () => {
+    setCollapsed((c) => {
+      const next = !c;
+      try { window.localStorage.setItem("sidebar-collapsed", next ? "1" : "0"); } catch {}
+      return next;
+    });
+  };
+
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <div className="flex min-h-screen w-full bg-background text-foreground">
-          <AppSidebar />
-          <div className="flex-1 flex flex-col min-w-0">
-            <Header />
-            <main className="flex-1 min-w-0">
-              <Outlet />
-            </main>
+        <PersonaProvider>
+          <div className="flex min-h-screen w-full bg-background text-foreground">
+            <AppSidebar collapsed={collapsed} />
+            <div className="flex-1 flex flex-col min-w-0">
+              <Header collapsed={collapsed} onToggle={toggle} />
+              <main className="flex-1 min-w-0">
+                <Outlet />
+              </main>
+            </div>
           </div>
-        </div>
-        <Toaster richColors position="top-right" />
+          <Toaster richColors position="top-right" />
+        </PersonaProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );
 }
 
-function Header() {
+function Header({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   return (
     <header className="h-14 border-b border-border bg-surface/80 backdrop-blur sticky top-0 z-30 flex items-center px-4 gap-3">
+      <button
+        onClick={onToggle}
+        className="hidden md:inline-flex size-8 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground transition"
+        title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      >
+        {collapsed ? <PanelLeft className="size-4" /> : <PanelLeftClose className="size-4" />}
+      </button>
       <div className="text-sm">
         <span className="text-muted-foreground">Plant:</span>{" "}
         <span className="font-medium">Pune Plant</span>
@@ -103,9 +133,7 @@ function Header() {
         <span className="font-medium">A · 06:00–14:00</span>
       </div>
       <div className="ml-auto flex items-center gap-2">
-        <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-status-running/30 bg-status-running/10 text-status-running px-2 py-0.5 text-[11px] uppercase tracking-wider">
-          <span className="size-1.5 rounded-full bg-current animate-pulse" /> Live
-        </span>
+        <ProfileSwitcher />
         <ThemeToggle />
       </div>
     </header>

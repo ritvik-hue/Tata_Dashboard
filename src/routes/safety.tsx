@@ -1,0 +1,437 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useMemo } from "react";
+import { z } from "zod";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { KpiCard } from "@/components/KpiCard";
+import {
+  PLANTS, SAFETY_BY_PLANT, plantById,
+} from "@/lib/mock-data";
+import {
+  ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid,
+  AreaChart, Area, ReferenceLine,
+} from "recharts";
+import {
+  Shield, ShieldCheck, AlertTriangle, ClipboardCheck, FileWarning, Flame,
+  Wind, HardHat, Activity,
+} from "lucide-react";
+import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
+import { PlantSelector } from "@/components/PlantSelector";
+import { cn } from "@/lib/utils";
+
+const search = z.object({ plant: z.string().optional() });
+export const Route = createFileRoute("/safety")({
+  head: () => ({ meta: [{ title: "Safety — FMCG MES" }] }),
+  validateSearch: search,
+  component: SafetyPage,
+});
+
+// Sharp colors for table-cell text and dots.
+const STATUS_TOKEN = {
+  red:   "var(--status-down)",
+  amber: "var(--status-warning)",
+  green: "var(--status-running)",
+} as const;
+// Softer fills for large coloured areas (chart bars, plant tiles).
+const FILL_TOKEN = {
+  red:   "var(--chart-fill-red)",
+  amber: "var(--chart-fill-amber)",
+  green: "var(--chart-fill-green)",
+} as const;
+
+function statusFor(v: number, thresholds: { red: (v: number) => boolean; amber: (v: number) => boolean }) {
+  return thresholds.red(v) ? "red" : thresholds.amber(v) ? "amber" : "green";
+}
+
+function SafetyPage() {
+  const loading = useInitialLoad(400);
+  const s = Route.useSearch();
+  const navigate = useNavigate({ from: "/safety" });
+  const plantId = s.plant && PLANTS.some((p) => p.id === s.plant) ? s.plant : undefined;
+  const setPlant = (id: string | undefined) => navigate({ search: id ? { plant: id } : {} });
+  const plant = plantId ? plantById(plantId) : undefined;
+
+  if (loading) return <PageSkeleton kpis={6} rows={5} />;
+
+  return (
+    <div className="p-6 space-y-4">
+      <div className="flex items-center gap-3 flex-wrap">
+        <h1 className="text-xl font-semibold tracking-tight">Safety</h1>
+        {plant && <span className="text-xs text-muted-foreground">{plant.name}</span>}
+        <PlantSelector value={plantId} onChange={setPlant} label="" />
+      </div>
+      {plantId ? <SinglePlantView plantId={plantId} /> : <AllPlantsView onPickPlant={setPlant} />}
+    </div>
+  );
+}
+
+/* ───────────────────────── All Plants view ─────────────────────────────── */
+
+function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
+  const rows = useMemo(() => PLANTS.map((p) => {
+    const k = SAFETY_BY_PLANT[p.id];
+    return {
+      plant: p, ...k,
+      ltiStatus: statusFor(k.daysSinceLTI, { red: (v) => v < 100, amber: (v) => v < 200 }),
+      ltifrStatus: statusFor(k.ltifr, { red: (v) => v > 1.0, amber: (v) => v > 0.5 }),
+      ppeStatus: statusFor(k.ppe, { red: (v) => v < 90, amber: (v) => v < 95 }),
+    };
+  }), []);
+
+  // Group aggregates
+  const groupDays  = Math.min(...rows.map((r) => r.daysSinceLTI));
+  const groupLTIFR = +(rows.reduce((s, r) => s + r.ltifr, 0) / rows.length).toFixed(2);
+  const totalNear  = rows.reduce((s, r) => s + r.nearMiss, 0);
+  const avgPPE     = +(rows.reduce((s, r) => s + r.ppe, 0) / rows.length).toFixed(0);
+  const totalCAPA  = rows.reduce((s, r) => s + r.openCAPA, 0);
+  const overdueCAPA = rows.reduce((s, r) => s + r.overdueCAPA, 0);
+  const totalPermits = rows.reduce((s, r) => s + r.activePermits, 0);
+  const expiredPermits = rows.reduce((s, r) => s + r.expiredPermits, 0);
+
+  // Plant ranking — days since LTI, sort worst→best so laggard is visible left
+  const ltiChart = [...rows]
+    .sort((a, b) => a.daysSinceLTI - b.daysSinceLTI)
+    .map((r) => ({ id: r.plant.id, code: r.plant.name.replace(" Plant", ""), value: r.daysSinceLTI, status: r.ltiStatus }));
+
+  // 6-month near-miss trend (synthesized)
+  const nearTrend = Array.from({ length: 6 }, (_, i) => {
+    const month = new Date(2025, 11 + i, 1).toLocaleString("default", { month: "short" });
+    return { month, NearMiss: 110 + i * 8 + Math.round(Math.sin(i) * 12) };
+  });
+
+  return (
+    <>
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <KpiCard label="Days Since LTI" value={groupDays.toString()} accent={groupDays >= 200 ? "running" : groupDays >= 100 ? "warning" : "down"}
+          icon={<Shield className="size-4" />} hint="min across plants" />
+        <KpiCard label="LTIFR" value={groupLTIFR.toString()} accent={groupLTIFR < 1.0 ? "running" : "down"}
+          icon={<ShieldCheck className="size-4" />} hint="target <1.0 · 12m rolling" />
+        <KpiCard label="Near-miss · 30d" value={totalNear.toString()} accent="running" icon={<AlertTriangle className="size-4" />}
+          hint="target ≥30/plant · higher = better" />
+        <KpiCard label="PPE Compliance" value={`${avgPPE}%`} accent={avgPPE >= 95 ? "running" : "warning"}
+          icon={<HardHat className="size-4" />} hint="target ≥95%" />
+        <KpiCard label="Open CAPA" value={totalCAPA.toString()} unit={`${overdueCAPA} overdue`}
+          accent={overdueCAPA === 0 ? "running" : "down"} icon={<ClipboardCheck className="size-4" />} />
+        <KpiCard label="Active Permits" value={totalPermits.toString()} unit={`${expiredPermits} expired`}
+          accent={expiredPermits === 0 ? "primary" : "down"} icon={<FileWarning className="size-4" />} />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <Card className="lg:col-span-2 bg-surface">
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Days Since LTI · Plant Ranking</CardTitle></CardHeader>
+          <CardContent>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={ltiChart} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="code" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+                  <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+                  <Tooltip
+                    contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
+                    formatter={(v: number) => `${v} days`}
+                  />
+                  <ReferenceLine y={200} stroke="var(--status-warning)" strokeDasharray="3 3" />
+                  <Bar
+                    dataKey="value"
+                    radius={[4, 4, 0, 0]}
+                    barSize={28}
+                    cursor="pointer"
+                    onClick={(d: { id?: string }) => d?.id && onPickPlant(d.id)}
+                  >
+                    {ltiChart.map((d, i) => <Cell key={i} fill={FILL_TOKEN[d.status as keyof typeof FILL_TOKEN]} />)}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-surface">
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Near-miss Reporting · 6 months</CardTitle></CardHeader>
+          <CardContent>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={nearTrend} margin={{ top: 6, right: 10, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="gNear" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--status-running)" stopOpacity={0.5} />
+                      <stop offset="100%" stopColor="var(--status-running)" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="month" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                  <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }} />
+                  <Area type="monotone" dataKey="NearMiss" stroke="var(--status-running)" strokeWidth={2} fill="url(#gNear)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <PillarStatusRow />
+
+      <Card className="bg-surface">
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Plants · drill down</CardTitle></CardHeader>
+        <CardContent className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground border-b border-border">
+                <th className="text-left font-medium py-2 pr-3">Plant</th>
+                <th className="text-right font-medium py-2 pr-3">Days LTI</th>
+                <th className="text-right font-medium py-2 pr-3">LTIFR</th>
+                <th className="text-right font-medium py-2 pr-3">Near-miss</th>
+                <th className="text-right font-medium py-2 pr-3">PPE %</th>
+                <th className="text-right font-medium py-2 pr-3">Open CAPA</th>
+                <th className="text-right font-medium py-2 pr-3">Permits</th>
+                <th className="text-right font-medium py-2 pr-3">Training %</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.plant.id} onClick={() => onPickPlant(r.plant.id)}
+                  className="border-b border-border last:border-0 hover:bg-sidebar-accent/40 cursor-pointer transition">
+                  <td className="py-3 pr-3 font-medium">{r.plant.name}</td>
+                  <td className="py-3 pr-3 text-right num" style={{ color: STATUS_TOKEN[r.ltiStatus as keyof typeof STATUS_TOKEN] }}>{r.daysSinceLTI}</td>
+                  <td className="py-3 pr-3 text-right num" style={{ color: STATUS_TOKEN[r.ltifrStatus as keyof typeof STATUS_TOKEN] }}>{r.ltifr.toFixed(2)}</td>
+                  <td className="py-3 pr-3 text-right num text-muted-foreground">{r.nearMiss}</td>
+                  <td className="py-3 pr-3 text-right num" style={{ color: STATUS_TOKEN[r.ppeStatus as keyof typeof STATUS_TOKEN] }}>{r.ppe}%</td>
+                  <td className="py-3 pr-3 text-right num">
+                    {r.openCAPA}
+                    {r.overdueCAPA > 0 && <span className="text-status-down ml-1">·{r.overdueCAPA}o</span>}
+                  </td>
+                  <td className="py-3 pr-3 text-right num">
+                    {r.activePermits}
+                    {r.expiredPermits > 0 && <span className="text-status-down ml-1">·{r.expiredPermits}x</span>}
+                  </td>
+                  <td className="py-3 pr-3 text-right num text-muted-foreground">{r.trainingCurrent}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
+
+      <RecommendationsCard recs={GROUP_RECS} />
+    </>
+  );
+}
+
+/* ───────────────────────── Single plant view ───────────────────────────── */
+
+function SinglePlantView({ plantId }: { plantId: string }) {
+  const k = SAFETY_BY_PLANT[plantId];
+
+  return (
+    <>
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <KpiCard label="Days Since LTI" value={k.daysSinceLTI.toString()}
+          accent={k.daysSinceLTI >= 200 ? "running" : k.daysSinceLTI >= 100 ? "warning" : "down"}
+          icon={<Shield className="size-4" />} hint="continuous · target ≥365" />
+        <KpiCard label="LTIFR · 12m" value={k.ltifr.toString()}
+          accent={k.ltifr < 1.0 ? "running" : "down"}
+          icon={<ShieldCheck className="size-4" />} hint="target <1.0" />
+        <KpiCard label="Near-miss · 30d" value={k.nearMiss.toString()} accent="running"
+          icon={<AlertTriangle className="size-4" />} hint="target ≥30/month" />
+        <KpiCard label="PPE Compliance" value={`${k.ppe}%`}
+          accent={k.ppe >= 95 ? "running" : "warning"} icon={<HardHat className="size-4" />} hint="target ≥95%" />
+        <KpiCard label="Open CAPA" value={k.openCAPA.toString()} unit={`${k.overdueCAPA} overdue`}
+          accent={k.overdueCAPA === 0 ? "running" : "down"} icon={<ClipboardCheck className="size-4" />} />
+        <KpiCard label="Active Permits" value={k.activePermits.toString()} unit={k.expiredPermits ? `${k.expiredPermits} expired` : "all valid"}
+          accent={k.expiredPermits === 0 ? "primary" : "down"} icon={<FileWarning className="size-4" />} />
+      </div>
+
+      <LiveSignalsRow plantId={plantId} />
+
+      <PillarStatusRow />
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <RecommendationsCard recs={PLANT_RECS} />
+        <Card className="bg-surface">
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Open CAPA · Safety</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            {CAPA_LIST.slice(0, k.openCAPA).map((c, i) => (
+              <div key={i} className="flex items-center justify-between rounded-md border border-border bg-card p-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium leading-tight truncate">{c.title}</div>
+                  <div className="text-[11px] text-muted-foreground">{c.source} · {c.owner}</div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className={cn("num text-sm font-semibold", c.overdue ? "text-status-down" : "text-foreground")}>
+                    {c.dueIn}
+                  </div>
+                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                    {c.overdue ? "overdue" : "days left"}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    </>
+  );
+}
+
+/* ───────────────────────── Shared blocks ───────────────────────────────── */
+
+function PillarStatusRow() {
+  const pillars = [
+    { name: "People",        icon: <HardHat className="size-3.5" />,        open: 4, status: "amber" },
+    { name: "Machine",       icon: <Activity className="size-3.5" />,       open: 2, status: "amber" },
+    { name: "Chemical",      icon: <Flame className="size-3.5" />,          open: 1, status: "green" },
+    { name: "Process",       icon: <Wind className="size-3.5" />,           open: 3, status: "amber" },
+    { name: "Fire",          icon: <Flame className="size-3.5" />,          open: 0, status: "green" },
+    { name: "Environmental", icon: <AlertTriangle className="size-3.5" />,  open: 1, status: "green" },
+  ] as const;
+  return (
+    <Card className="bg-surface">
+      <CardHeader className="pb-2"><CardTitle className="text-sm">Pillar Status</CardTitle></CardHeader>
+      <CardContent>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          {pillars.map((p) => {
+            const cls = p.status === "red" ? "border-status-down/40 bg-status-down/5 text-status-down"
+              : p.status === "amber" ? "border-status-warning/40 bg-status-warning/5 text-status-warning"
+              : "border-status-running/40 bg-status-running/5 text-status-running";
+            return (
+              <div key={p.name} className={cn("rounded-md border p-3", cls)}>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                    {p.icon} {p.name}
+                  </div>
+                  <span className={cn("size-1.5 rounded-full bg-current")} />
+                </div>
+                <div className="num text-xl font-semibold mt-1 text-foreground">{p.open}</div>
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">open items</div>
+              </div>
+            );
+          })}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function LiveSignalsRow({ plantId }: { plantId: string }) {
+  // Deterministic plant-specific sensor readings
+  const seed = plantId.charCodeAt(1);
+  const sensors = [
+    { name: "CO₂",   value: 700 + (seed % 7) * 80,   unit: "ppm", limit: 5000, fmt: (v: number) => `${v}` },
+    { name: "NH₃",   value: +(2.4 + (seed % 5) * 0.3).toFixed(1),   unit: "ppm", limit: 25,   fmt: (v: number) => v.toFixed(1) },
+    { name: "Cl₂",   value: +(0.1 + (seed % 4) * 0.05).toFixed(2),  unit: "ppm", limit: 1.0,  fmt: (v: number) => v.toFixed(2) },
+    { name: "O₂",    value: +(20.8 - (seed % 3) * 0.1).toFixed(1),  unit: "%",   limit: 19.5, fmt: (v: number) => v.toFixed(1), invert: true },
+    { name: "Dust",  value: +(0.8 + (seed % 6) * 0.2).toFixed(1),   unit: "mg/m³", limit: 5,  fmt: (v: number) => v.toFixed(1) },
+    { name: "LPG",   value: 0,                                     unit: "%LEL", limit: 10,  fmt: (v: number) => v.toFixed(1) },
+  ];
+  const sprinklerBar = +(7.4 - (seed % 4) * 0.1).toFixed(1);
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <Card className="bg-surface">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm">Gas Detection</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {sensors.map((s) => {
+              const ok = s.invert ? s.value > s.limit : s.value < s.limit;
+              const warnZone = s.invert
+                ? s.value > s.limit && s.value < s.limit * 1.05
+                : s.value > s.limit * 0.7 && s.value < s.limit;
+              const cls = !ok ? "border-status-down/50 bg-status-down/10 text-status-down"
+                : warnZone ? "border-status-warning/40 bg-status-warning/5 text-status-warning"
+                : "border-status-running/30 bg-status-running/5 text-status-running";
+              return (
+                <div key={s.name} className={cn("rounded-md border p-2.5", cls)}>
+                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{s.name}</div>
+                  <div className="num text-lg font-semibold text-foreground">{s.fmt(s.value)}<span className="text-[10px] text-muted-foreground ml-1">{s.unit}</span></div>
+                  <div className="text-[9px] uppercase tracking-wider">limit {s.fmt(s.limit)}</div>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="bg-surface">
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Fire & Egress · Live</CardTitle></CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 gap-2">
+            <SignalTile label="Fire Panel" value="Normal" status="green" />
+            <SignalTile label="Sprinkler Press." value={`${sprinklerBar} bar`} status={sprinklerBar >= 7 ? "green" : "amber"} />
+            <SignalTile label="Isolated Zones" value="0" status="green" />
+            <SignalTile label="E-stops · shift" value="0" status="green" />
+            <SignalTile label="Workers in CS" value="2" status="amber" />
+            <SignalTile label="Stop-work orders" value="0" status="green" />
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function SignalTile({ label, value, status }: { label: string; value: string; status: "green" | "amber" | "red" }) {
+  const cls = status === "red" ? "border-status-down/50 bg-status-down/10 text-status-down"
+    : status === "amber" ? "border-status-warning/40 bg-status-warning/5 text-status-warning"
+    : "border-status-running/30 bg-status-running/5 text-status-running";
+  return (
+    <div className={cn("rounded-md border p-2.5", cls)}>
+      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="num text-base font-semibold text-foreground">{value}</div>
+    </div>
+  );
+}
+
+function RecommendationsCard({ recs }: { recs: typeof GROUP_RECS }) {
+  return (
+    <Card className="bg-surface">
+      <CardHeader className="pb-2"><CardTitle className="text-sm">Top Safety Recommendations</CardTitle></CardHeader>
+      <CardContent className="space-y-2">
+        {recs.map((r, i) => (
+          <div key={i} className="flex items-start gap-3 rounded-md border border-border bg-card p-3">
+            <Badge variant="outline" className={cn(
+              "shrink-0 text-[10px] uppercase tracking-wider",
+              r.priority === "urgent" ? "bg-status-down/15 text-status-down border-status-down/40"
+              : r.priority === "high" ? "bg-status-down/10 text-status-down border-status-down/30"
+              : r.priority === "med" ? "bg-status-warning/15 text-status-warning border-status-warning/40"
+              : "bg-status-running/15 text-status-running border-status-running/40",
+            )}>{r.priority}</Badge>
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-medium leading-tight">{r.title}</div>
+              <div className="text-[11px] text-muted-foreground mt-0.5">{r.body}</div>
+            </div>
+            <Badge variant="outline" className="shrink-0 text-[10px] tracking-wider uppercase">{r.category}</Badge>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+const GROUP_RECS = [
+  { priority: "urgent", category: "Predictive",  title: "Heat-stress risk · Indore oven area",       body: "Ambient 38°C forecast + L3 14:00 shift · 2 first-aid cases last week at >37°C" },
+  { priority: "urgent", category: "Compliance",  title: "PSV cert overdue · Bangalore syrup tank",   body: "Last cert 14m ago · statutory 12m · halt vessel · book inspection same-day" },
+  { priority: "high",   category: "Pattern",     title: "Hand injury cluster · Indore moulder",      body: "4 hand injuries in 6 weeks at moulder unjamming · same pinch point" },
+  { priority: "high",   category: "Predictive",  title: "Manual handling risk · Pune raw bay",       body: "3 near-misses in 14d at 35 kg bag dumping · same operator group" },
+  { priority: "med",    category: "Compliance",  title: "Forklift driver licence expiring · 3 ops",  body: "P.Mehta, R.Kumar, A.Singh certifications expire next fortnight" },
+] as const;
+
+const PLANT_RECS = [
+  { priority: "urgent", category: "Live",        title: "Confined space overtime · L4 syrup tank",   body: "Permit issued 11:30 valid 2h · workers still inside at 14:00 · standby halt + retest" },
+  { priority: "high",   category: "Predictive",  title: "Slip risk · L4 filler area",                body: "CIP discharge sweep missed twice this week · slip near-miss today" },
+  { priority: "high",   category: "Pattern",     title: "Same operator · 5 near-misses · 30d",       body: "R.Sharma reported in 5 near-misses · supervisor coaching · NOT punitive" },
+  { priority: "med",    category: "Compliance",  title: "Quarterly evac drill overdue",              body: "Last drill 11 weeks ago · schedule within 7 days · roll call + assembly time" },
+  { priority: "low",    category: "Culture",     title: "Recognise top safety contributor · K.Iyer", body: "12 safety observations last month · 3 led to corrective actions" },
+] as const;
+
+const CAPA_LIST = [
+  { title: "Install vacuum lifter · L2 bag dump",       source: "Near-miss",  owner: "Engg",   dueIn: 14, overdue: false },
+  { title: "Re-coat L4 wet zone · anti-slip",           source: "Audit",      owner: "Facilities", dueIn: 3,  overdue: false },
+  { title: "Interlock guard · moulder unjam access",    source: "Incident",   owner: "Maint",  dueIn: -2, overdue: true  },
+  { title: "Refresher · confined space rescue · 6 ops", source: "Compliance", owner: "EHS",    dueIn: 7,  overdue: false },
+  { title: "Replace dust extraction filter · mill",     source: "Pattern",    owner: "Utilities", dueIn: -5, overdue: true  },
+  { title: "Update SOP · syrup tank sampling tap",      source: "Near-miss",  owner: "Process", dueIn: 21, overdue: false },
+  { title: "Toolbox refresh · Shift B noise zone PPE",  source: "Audit",      owner: "Supervisor", dueIn: 5, overdue: false },
+  { title: "ATEX area audit · masala mill room",        source: "Predictive", owner: "EHS",    dueIn: 28, overdue: false },
+] as const;
