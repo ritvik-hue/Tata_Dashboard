@@ -6,6 +6,7 @@ import { MACHINES, REJECTION_EVENTS, rejectionPareto, machineById, lineById } fr
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, PieChart, Pie, Cell, Legend } from "recharts";
 import { Lightbulb, ShieldCheck } from "lucide-react";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
+import { QualityAnalysisTab } from "@/components/QualityAnalysis";
 
 export const Route = createFileRoute("/quality")({
   head: () => ({ meta: [{ title: "Quality Console — FMCG MES" }] }),
