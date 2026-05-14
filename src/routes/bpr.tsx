@@ -587,8 +587,8 @@ function EventTimeline({ machine, bpr }: { machine: NonNullable<ReturnType<typeo
           <CardTitle className="text-sm">Event Details</CardTitle>
           <span className="text-[11px] text-muted-foreground">Showing {filtered.length} events</span>
         </CardHeader>
-        <CardContent className="px-0">
-          <div className="overflow-x-auto">
+        <CardContent className="px-4 pb-4">
+          <div className="overflow-x-auto rounded-md border border-border">
             <Table>
               <TableHeader>
                 <TableRow className="bg-primary/5 hover:bg-primary/5">
