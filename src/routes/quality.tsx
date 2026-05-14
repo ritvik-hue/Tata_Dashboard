@@ -7,6 +7,7 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGri
 import { Lightbulb, ShieldCheck } from "lucide-react";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { QualityAnalysisTab } from "@/components/QualityAnalysis";
+import { QualityRecommendationsTab } from "@/components/QualityRecommendations";
 
 export const Route = createFileRoute("/quality")({
   head: () => ({ meta: [{ title: "Quality Console — FMCG MES" }] }),
