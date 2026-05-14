@@ -528,3 +528,15 @@ function RecommendationCard({ rec, state, onAction }: { rec: Recommendation; sta
     </Card>
   );
 }
+
+function FilterSelect({ value, onChange, label, options }: { value: string; onChange: (v: string) => void; label: string; options: { v: string; l: string }[] }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-[9px] uppercase tracking-wider text-muted-foreground">{label}</span>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger className="h-8 w-44 text-xs"><SelectValue /></SelectTrigger>
+        <SelectContent>{options.map((o) => <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>)}</SelectContent>
+      </Select>
+    </div>
+  );
+}
