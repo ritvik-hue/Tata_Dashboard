@@ -357,7 +357,7 @@ function ExpansionChart({ row }: { row: Row }) {
 
   const isDual = moduleKey === "runhrs";
   const options: Highcharts.Options = {
-    chart: { height: 320, zoomType: "x" },
+    chart: { height: 320, zooming: { type: "x" } },
     title: {
       text: `${MODULES.find((m) => m.v === moduleKey)?.label} — ${row.level === 2 ? "Trend" : row.level === 1 ? "Line — Machine Wise" : "Plant — Line Wise"}`,
       style: { fontSize: "13px", fontWeight: "600" },
