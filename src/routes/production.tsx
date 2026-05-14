@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
+import { AnalysisTab } from "@/components/ProductionAnalysis";
 import { cn } from "@/lib/utils";
 import {
   PROD_LINES, oeeTrend, productionVsPlan, hoursAnalysis, downtimePareto,
