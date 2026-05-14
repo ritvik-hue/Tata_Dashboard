@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
-    "build:dev": "vite build --mode development",
+    "build": "vite build && npm run postbuild:flatten",
+    "build:dev": "vite build --mode development && npm run postbuild:flatten",
+    "postbuild:flatten": "node -e \"const fs=require('fs'),p=require('path');const src=p.resolve('dist/client');const dst=p.resolve('dist');if(fs.existsSync(src)){for(const e of fs.readdirSync(src)){fs.renameSync(p.join(src,e),p.join(dst,e));}fs.rmdirSync(src);}const srv=p.resolve('dist/server');if(fs.existsSync(srv))fs.rmSync(srv,{recursive:true,force:true});\"",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write ."

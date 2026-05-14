@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
-  DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator,
+  DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { Briefcase, Building2, ClipboardList, Wrench, Check, ChevronDown } from "lucide-react";
 import { usePersona, PERSONAS, PERSONA_ORDER, type Persona } from "@/lib/persona";
@@ -29,24 +29,17 @@ export function ProfileSwitcher() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
-          className="inline-flex items-center gap-2 rounded-md border border-border bg-card hover:bg-accent hover:text-accent-foreground transition px-2.5 py-1.5 text-xs"
+          className="inline-flex items-center gap-2 rounded-md border border-border bg-card hover:bg-accent hover:text-accent-foreground transition px-2.5 py-1.5 text-sm"
           title="Switch profile"
         >
           <span className="size-6 rounded-full bg-primary/15 text-primary grid place-items-center shrink-0">
             <CurrentIcon className="size-3.5" />
           </span>
-          <div className="text-left leading-tight">
-            <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Viewing as</div>
-            <div className="font-medium">{current.label}</div>
-          </div>
+          <span className="font-medium">{current.label}</span>
           <ChevronDown className="size-3.5 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuLabel className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-          Switch profile
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
+      <DropdownMenuContent align="end" className="w-48">
         {PERSONA_ORDER.map((p) => {
           const cfg = PERSONAS[p];
           const Icon = PERSONA_ICON[p];
@@ -55,19 +48,16 @@ export function ProfileSwitcher() {
             <DropdownMenuItem
               key={p}
               onClick={() => onPick(p)}
-              className={cn("flex items-start gap-2.5 py-2 cursor-pointer", active && "bg-accent/40")}
+              className={cn("flex items-center gap-2.5 py-2 cursor-pointer", active && "bg-accent/40")}
             >
               <span className={cn(
-                "size-7 rounded-full grid place-items-center shrink-0 mt-0.5",
+                "size-6 rounded-full grid place-items-center shrink-0",
                 active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
               )}>
                 <Icon className="size-3.5" />
               </span>
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-medium">{cfg.label}</div>
-                <div className="text-[11px] text-muted-foreground leading-tight">{cfg.description}</div>
-              </div>
-              {active && <Check className="size-4 text-primary shrink-0 mt-1.5" />}
+              <span className="flex-1 text-sm font-medium">{cfg.label}</span>
+              {active && <Check className="size-4 text-primary shrink-0" />}
             </DropdownMenuItem>
           );
         })}
