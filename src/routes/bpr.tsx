@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatusPill } from "@/components/StatusPill";
 import {
   BPRS, MACHINES, PLANTS, LINES, PLAN, machineById, lineById,
@@ -401,103 +403,238 @@ function KPI({ label, value }: { label: string; value: string }) {
   );
 }
 
-/* ─────  Event timeline (Gantt-like + event list)  ───── */
+/* ─────  Event timeline (Gantt strip + event details table)  ───── */
+
+type EvType = "production" | "downtime" | "disconnected";
+interface MachineEvent {
+  start: number; end: number; type: EvType;
+  reason: string | null; category: string | null;
+  produced: number; expected: number; capacity: number;
+  shift: string; product: string;
+  avgProcess: number; avgCycle: number; rejection: number;
+}
 
 function EventTimeline({ machine, bpr }: { machine: NonNullable<ReturnType<typeof machineById>>; bpr: BPRView }) {
   const startMs = +new Date(bpr.startTime);
   const endMs = bpr.endTime ? +new Date(bpr.endTime) : Date.now();
   const span = Math.max(endMs - startMs, 60 * 60_000);
-
-  // Synthetic deterministic events based on machine id
   const seed = machine.id.charCodeAt(1) || 5;
-  const events = useMemo(() => {
-    const evs: { t: number; dur: number; type: "production" | "downtime" | "changeover" | "alert"; label: string }[] = [];
+  const product = (bpr.skuName ?? bpr.sku) || "—";
+  const capacity = 800;
+
+  const events = useMemo<MachineEvent[]>(() => {
+    const list: MachineEvent[] = [];
     let cursor = 0;
     let i = 0;
+    const downReasons = ["Operator Inefficiency", "Material Shortage", "Mechanical Stop", "Sensor Fault", "Changeover"];
+    const downCats = ["Micro Stop", "Others", "Planned", "Breakdown", "Changeover"];
     while (cursor < span) {
-      const isDown = (i + seed) % 4 === 0;
-      const dur = (isDown ? 8 + (i * 3) % 18 : 35 + (i * 7) % 60) * 60_000;
+      const isDown = (i + seed) % 3 === 0;
+      const dur = (isDown ? 0.5 + ((i * 3) % 12) : 3 + ((i * 7) % 55)) * 60_000;
       const clamped = Math.min(dur, span - cursor);
+      const t = (i + seed) % downReasons.length;
+      const cap = capacity * (clamped / 3_600_000);
       if (isDown) {
-        const t = (i + seed) % 3;
-        evs.push({
-          t: cursor, dur: clamped,
-          type: t === 0 ? "downtime" : t === 1 ? "changeover" : "alert",
-          label: t === 0 ? "Mechanical stop" : t === 1 ? "SKU changeover" : "Param drift alert",
+        list.push({
+          start: cursor, end: cursor + clamped, type: "downtime",
+          reason: downReasons[t], category: downCats[t],
+          produced: 0, expected: 0, capacity,
+          shift: "A", product,
+          avgProcess: 0, avgCycle: 0, rejection: 0,
         });
       } else {
-        evs.push({ t: cursor, dur: clamped, type: "production", label: `Production · batch ${bpr.batchNo}` });
+        const eff = 0.55 + ((i * 11) % 35) / 100;
+        list.push({
+          start: cursor, end: cursor + clamped, type: "production",
+          reason: null, category: "Running",
+          produced: Math.round(cap * eff),
+          expected: +(cap).toFixed(0),
+          capacity, shift: "A", product,
+          avgProcess: +(2 + ((i * 5) % 7) / 10).toFixed(2),
+          avgCycle: +(1.8 + ((i * 3) % 6) / 10).toFixed(2),
+          rejection: (i + seed) % 5 === 0 ? Math.round(cap * 0.01) : 0,
+        });
       }
       cursor += clamped;
       i++;
     }
-    return evs;
-  }, [machine.id, span, bpr.batchNo, seed]);
+    return list;
+  }, [machine.id, span, seed, product]);
 
-  const colorFor = (t: string) =>
-    t === "production" ? "var(--status-running)"
-      : t === "downtime" ? "var(--status-down)"
-      : t === "changeover" ? "var(--status-changeover)"
-      : "var(--status-warning)";
+  const [filter, setFilter] = useState<"all" | EvType>("all");
+  const [query, setQuery] = useState("");
+  const filtered = events
+    .filter((e) => filter === "all" || e.type === filter)
+    .filter((e) => {
+      if (!query.trim()) return true;
+      const q = query.toLowerCase();
+      return (e.reason ?? "").toLowerCase().includes(q)
+        || (e.category ?? "").toLowerCase().includes(q)
+        || e.type.includes(q)
+        || e.product.toLowerCase().includes(q);
+    });
+
+  // Time axis ticks every 10 minutes
+  const tickEveryMs = 10 * 60_000;
+  const firstTick = Math.ceil(startMs / tickEveryMs) * tickEveryMs;
+  const ticks: number[] = [];
+  for (let t = firstTick; t <= endMs; t += tickEveryMs) ticks.push(t);
+
+  const fmtAxis = (ms: number) => {
+    const d = new Date(ms);
+    const day = d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" });
+    const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" });
+    return `${day} ${time}`;
+  };
+  const fmtFull = (ms: number) =>
+    new Date(ms).toLocaleString("en-GB", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "UTC" }).replace(",", "");
+  const fmtDur = (ms: number) => {
+    const s = Math.round(ms / 1000);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+  };
 
   return (
     <div className="space-y-4">
+      {/* Filter row */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <div className="relative flex-1 min-w-[220px] max-w-sm">
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search all columns…" className="h-9 pl-8" />
+          <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
+        </div>
+        <div className="px-3 h-9 inline-flex items-center rounded-md border border-border bg-card text-sm font-medium">{machine.name}</div>
+        <Select value={filter} onValueChange={(v) => setFilter(v as any)}>
+          <SelectTrigger className="w-40 h-9"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Events</SelectItem>
+            <SelectItem value="production">Production</SelectItem>
+            <SelectItem value="downtime">Downtime</SelectItem>
+            <SelectItem value="disconnected">Disconnected</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
       {/* Gantt strip */}
       <Card className="bg-surface">
-        <CardHeader className="pb-2"><CardTitle className="text-sm">Machine Timeline (Gantt)</CardTitle></CardHeader>
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Machine Timeline (Events)</CardTitle></CardHeader>
         <CardContent>
-          <div className="space-y-2">
-            <div className="relative h-10 bg-muted/30 rounded-md overflow-hidden border border-border">
-              {events.map((e, i) => (
-                <div
-                  key={i}
-                  title={`${e.label} · ${fmtTime(new Date(startMs + e.t).toISOString())} → ${fmtTime(new Date(startMs + e.t + e.dur).toISOString())}`}
-                  className="absolute top-0 h-full hover:brightness-125 transition-all cursor-pointer"
-                  style={{
-                    left: `${(e.t / span) * 100}%`,
-                    width: `${(e.dur / span) * 100}%`,
-                    background: colorFor(e.type),
-                    opacity: 0.85,
-                  }}
-                />
-              ))}
-            </div>
-            <div className="flex items-center justify-between text-[10px] text-muted-foreground mono">
-              <span>{fmtDate(new Date(startMs).toISOString())} {fmtTime(new Date(startMs).toISOString())}</span>
-              <span>{fmtDate(new Date(endMs).toISOString())} {fmtTime(new Date(endMs).toISOString())}</span>
-            </div>
-            <div className="flex items-center gap-3 text-[10px] text-muted-foreground pt-1">
-              <Legend color="var(--status-running)" label="Production" />
-              <Legend color="var(--status-down)" label="Downtime" />
-              <Legend color="var(--status-changeover)" label="Changeover" />
-              <Legend color="var(--status-warning)" label="Alert" />
+          <div className="flex gap-4">
+            <div className="text-[11px] text-muted-foreground pt-3 w-24 shrink-0 leading-tight">Machine<br/>Timeline</div>
+            <div className="flex-1 min-w-0">
+              {/* bars */}
+              <div className="relative h-16 rounded-sm">
+                {events.map((e, i) => {
+                  const isProd = e.type === "production";
+                  const isDown = e.type === "downtime";
+                  return (
+                    <div
+                      key={i}
+                      title={`${isProd ? "Production" : isDown ? "Downtime" : "Disconnected"} · ${fmtFull(startMs + e.start)} → ${fmtFull(startMs + e.end)}${e.reason ? ` · ${e.reason}` : ""}`}
+                      className="absolute hover:brightness-110 transition cursor-pointer"
+                      style={{
+                        left: `${(e.start / span) * 100}%`,
+                        width: `${Math.max(((e.end - e.start) / span) * 100, 0.15)}%`,
+                        top: isProd ? 4 : 30,
+                        height: isProd ? 22 : 26,
+                        background: isProd ? "hsl(142 71% 45%)" : isDown ? "hsl(0 84% 60%)" : "hsl(220 9% 60%)",
+                        borderRadius: 2,
+                      }}
+                    />
+                  );
+                })}
+                {/* short downtime drop ticks (visual nicety like screenshot) */}
+                {events.filter((e) => e.type === "downtime" && (e.end - e.start) < 3 * 60_000).map((e, i) => (
+                  <div
+                    key={`tk-${i}`}
+                    className="absolute"
+                    style={{
+                      left: `${(e.start / span) * 100}%`,
+                      top: 4, height: 22, width: 2,
+                      background: "hsl(0 84% 60%)",
+                    }}
+                  />
+                ))}
+              </div>
+              {/* axis */}
+              <div className="relative h-6 mt-1 border-t border-border">
+                {ticks.map((t) => {
+                  const left = ((t - startMs) / span) * 100;
+                  if (left < 0 || left > 100) return null;
+                  return (
+                    <div key={t} className="absolute top-0 -translate-x-1/2 flex flex-col items-center">
+                      <div className="w-px h-1.5 bg-border" />
+                      <div className="text-[9px] text-muted-foreground mono whitespace-nowrap mt-0.5">{fmtAxis(t)}</div>
+                    </div>
+                  );
+                })}
+              </div>
+              {/* legend */}
+              <div className="flex items-center justify-center gap-6 mt-3 text-[11px] text-muted-foreground">
+                <Legend color="hsl(142 71% 45%)" label="Production" />
+                <Legend color="hsl(0 84% 60%)" label="Downtime" />
+                <Legend color="hsl(220 9% 60%)" label="Disconnected" />
+              </div>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Event list */}
+      {/* Event Details table */}
       <Card className="bg-surface">
-        <CardHeader className="pb-2"><CardTitle className="text-sm">Event Log</CardTitle></CardHeader>
-        <CardContent>
-          <ol className="relative border-l border-border ml-3 space-y-3 pt-1">
-            {events.map((e, i) => {
-              const tone = colorFor(e.type);
-              const startStr = fmtTime(new Date(startMs + e.t).toISOString());
-              const endStr = fmtTime(new Date(startMs + e.t + e.dur).toISOString());
-              return (
-                <li key={i} className="ml-4">
-                  <span className="absolute -left-1.5 size-3 rounded-full ring-4 ring-background" style={{ background: tone }} />
-                  <div className="flex items-baseline gap-3 flex-wrap">
-                    <span className="mono text-xs text-muted-foreground">{startStr} → {endStr}</span>
-                    <span className="text-[10px] uppercase tracking-wider" style={{ color: tone }}>{e.type}</span>
-                    <span className="mono text-[10px] text-muted-foreground">{Math.round(e.dur / 60_000)}m</span>
-                  </div>
-                  <div className="mt-0.5 text-sm">{e.label}</div>
-                </li>
-              );
-            })}
-          </ol>
+        <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
+          <CardTitle className="text-sm">Event Details</CardTitle>
+          <span className="text-[11px] text-muted-foreground">Showing {filtered.length} events</span>
+        </CardHeader>
+        <CardContent className="px-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-primary/5 hover:bg-primary/5">
+                  {[
+                    "Event End Time","Machine Status","Downtime Reason","Production","Duration",
+                    "Expected Qty","Shift","Product","Capacity","Actual Production",
+                    "Downtime Category","Avg Process","Avg Cycle","Remarks","Rejection Qty",
+                  ].map((h) => (
+                    <TableHead key={h} className="text-primary/80 text-[11px] uppercase tracking-wider whitespace-nowrap">{h}</TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.length === 0 && (
+                  <TableRow><TableCell colSpan={15} className="text-center text-sm text-muted-foreground py-8">No events match your filter.</TableCell></TableRow>
+                )}
+                {filtered.slice().reverse().map((e, i) => {
+                  const isProd = e.type === "production";
+                  const isDown = e.type === "downtime";
+                  return (
+                    <TableRow key={i} className="text-xs">
+                      <TableCell className="mono whitespace-nowrap">{fmtFull(startMs + e.end)}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className={
+                          isProd ? "bg-status-running/15 text-status-running border-status-running/30 rounded-full px-2 py-0 text-[10px] uppercase tracking-wider"
+                          : isDown ? "bg-status-down/15 text-status-down border-status-down/30 rounded-full px-2 py-0 text-[10px] uppercase tracking-wider"
+                          : "bg-muted text-muted-foreground border-border rounded-full px-2 py-0 text-[10px] uppercase tracking-wider"
+                        }>{isProd ? "Production" : isDown ? "Downtime" : "Disconnected"}</Badge>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">{e.reason ?? (isProd ? "Production" : "—")}</TableCell>
+                      <TableCell className="mono">{e.produced}</TableCell>
+                      <TableCell className="mono">{fmtDur(e.end - e.start)}</TableCell>
+                      <TableCell className="mono">{e.expected.toFixed(2)}</TableCell>
+                      <TableCell>{e.shift}</TableCell>
+                      <TableCell className="whitespace-nowrap">{e.product}</TableCell>
+                      <TableCell className="mono">{e.capacity.toFixed(2)}</TableCell>
+                      <TableCell className="mono">{e.produced.toFixed(2)}</TableCell>
+                      <TableCell className="text-muted-foreground">{e.category ?? "—"}</TableCell>
+                      <TableCell className="mono">{e.avgProcess.toFixed(2)}</TableCell>
+                      <TableCell className="mono">{e.avgCycle.toFixed(2)}</TableCell>
+                      <TableCell className="text-muted-foreground">—</TableCell>
+                      <TableCell className="mono">{e.rejection}</TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
         </CardContent>
       </Card>
     </div>
@@ -505,8 +642,9 @@ function EventTimeline({ machine, bpr }: { machine: NonNullable<ReturnType<typeo
 }
 
 function Legend({ color, label }: { color: string; label: string }) {
-  return <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ background: color }} />{label}</span>;
+  return <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full" style={{ background: color }} />{label}</span>;
 }
+
 
 function TimelineSkeleton() {
   return (
