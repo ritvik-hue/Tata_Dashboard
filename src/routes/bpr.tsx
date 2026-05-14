@@ -516,11 +516,13 @@ function EventTimeline({ machine, bpr }: { machine: NonNullable<ReturnType<typeo
 
       {/* Gantt strip */}
       <Card className="bg-surface">
-        <CardHeader className="pb-2"><CardTitle className="text-sm">Machine Timeline (Events)</CardTitle></CardHeader>
-        <CardContent>
-          <div className="flex gap-4">
-            <div className="text-[11px] text-muted-foreground pt-3 w-24 shrink-0 leading-tight">Machine<br/>Timeline</div>
-            <div className="flex-1 min-w-0">
+        <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
+          <CardTitle className="text-sm">Machine Timeline (Events)</CardTitle>
+          <span className="text-[11px] text-muted-foreground">{machine.name}</span>
+        </CardHeader>
+        <CardContent className="px-4 pb-4">
+          <div>
+            <div className="min-w-0">
               {/* bars */}
               <div className="relative h-16 rounded-sm">
                 {events.map((e, i) => {
