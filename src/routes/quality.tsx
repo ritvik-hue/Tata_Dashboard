@@ -89,50 +89,7 @@ function QualityPage() {
         </TabsContent>
 
         <TabsContent value="analysis" className="mt-4 space-y-4">
-          <Card className="bg-surface">
-            <CardHeader className="pb-2"><CardTitle className="text-sm">Rejection Pareto · By Reason</CardTitle></CardHeader>
-            <CardContent>
-              <div className="h-72">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={par} layout="vertical" margin={{ left: 80 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                    <XAxis type="number" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                    <YAxis dataKey="reason" type="category" width={140} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                    <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }} />
-                    <Bar dataKey="qty" fill="var(--status-down)" radius={[0, 4, 4, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-surface">
-            <CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-2"><ShieldCheck className="size-4 text-primary" /> CCP Status Board</CardTitle></CardHeader>
-            <CardContent>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {MACHINES.filter((m) => m.ccp).map((m) => (
-                  <div key={m.id} className="rounded-md border border-border bg-card p-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{lineById(m.lineId)?.name}</div>
-                        <div className="text-sm font-medium leading-tight">{m.name}</div>
-                      </div>
-                      <Badge variant="outline" className="bg-accent/10 text-accent border-accent/30 text-[9px] tracking-widest uppercase">CCP</Badge>
-                    </div>
-                    <div className="mt-2 space-y-1">
-                      {m.parameters.length === 0 && <div className="text-xs text-muted-foreground">No live parameters</div>}
-                      {m.parameters.map((p, i) => (
-                        <div key={i} className="flex items-center justify-between text-xs">
-                          <span className="text-muted-foreground">{p.name}</span>
-                          <span className={`mono ${p.ok ? "text-status-running" : "text-status-down"}`}>{p.value}{p.unit}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          <QualityAnalysisTab />
         </TabsContent>
 
         <TabsContent value="recommend" className="mt-4 space-y-3">
