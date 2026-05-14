@@ -7,6 +7,7 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGri
 import { Lightbulb, ShieldCheck } from "lucide-react";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { QualityAnalysisTab } from "@/components/QualityAnalysis";
+import { QualityRecommendationsTab } from "@/components/QualityRecommendations";
 
 export const Route = createFileRoute("/quality")({
   head: () => ({ meta: [{ title: "Quality Console — FMCG MES" }] }),
@@ -92,17 +93,8 @@ function QualityPage() {
           <QualityAnalysisTab />
         </TabsContent>
 
-        <TabsContent value="recommend" className="mt-4 space-y-3">
-          {[
-            { title: "Underweight pattern on Soap Line Check Weigher", body: "14 units underweight in last hour. Likely Plodder vacuum drift — verify -720 to -730 mmHg and trim mass setpoint +0.2g.", level: "warning" },
-            { title: "Coarse particle reason on Pulveriser", body: "6 rework events. Mesh 62% vs spec 95%. Schedule sieve change before next batch — avoids CCP breach.", level: "down" },
-            { title: "Over-bake colour spike on Tunnel Oven", body: "18 scrap units in last batch. Reduce Zone 1 setpoint by 2°C or increase belt speed by 0.05 m/min.", level: "warning" },
-          ].map((r, i) => (
-            <Card key={i} className={`bg-surface border-l-4 ${r.level === "down" ? "border-l-status-down" : "border-l-status-warning"}`}>
-              <CardHeader className="pb-1"><CardTitle className="text-sm flex items-center gap-2"><Lightbulb className="size-4 text-accent" /> {r.title}</CardTitle></CardHeader>
-              <CardContent><p className="text-sm text-muted-foreground">{r.body}</p></CardContent>
-            </Card>
-          ))}
+        <TabsContent value="recommend" className="mt-4">
+          <QualityRecommendationsTab />
         </TabsContent>
       </Tabs>
     </div>
