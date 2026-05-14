@@ -1,104 +1,182 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { MACHINES, lineById, trendData } from "@/lib/mock-data";
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from "recharts";
-import { Wrench, Zap, Gauge, Bolt } from "lucide-react";
+import { useMemo, useState, useEffect, useRef } from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ChevronRight, Zap, Package, AlertTriangle, Gauge, Droplet, Activity, Calendar } from "lucide-react";
+import { PLANTS, LINES, MACHINES, lineById } from "@/lib/mock-data";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
+import HighchartsReact from "highcharts-react-official";
+import Highcharts from "highcharts";
+import { applyChartTheme } from "@/lib/chartTheme";
 
 export const Route = createFileRoute("/maintenance")({
   head: () => ({ meta: [{ title: "Maintenance & EMS — FMCG MES" }] }),
   component: MaintenancePage,
 });
 
-// Synthetic SEC (Specific Energy Consumption) per machine
-const energyByMachine = MACHINES.map((m) => ({
-  ...m,
-  kwh: +(2 + Math.random() * 8).toFixed(1),
-  sec: +(0.05 + Math.random() * 0.25).toFixed(3),  // kWh/unit
-}));
+// ---------- Deterministic mock generator (SSR safe) ----------
+function hash(s: string) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) / 0xffffffff;
+}
+const r = (seed: string, lo: number, hi: number) => lo + hash(seed) * (hi - lo);
 
-const energyTrend = trendData(14).map((d, i) => ({
-  label: d.label,
-  Soap: 220 + i * 4 + (i % 3) * 10,
-  Beverages: 410 + (i % 4) * 12,
-  Cookies: 360 + (i % 5) * 9,
-  Masala: 180 + (i % 2) * 8,
-  Juices: 470 + (i % 3) * 14,
-}));
+type Kpi = {
+  kwh: number;          // Total energy consumption
+  production: number;   // units
+  rejection: number;    // units
+  wasted: number;       // kWh wasted (idle + rejection energy)
+  sec: number;          // kWh / unit
+  water: number;        // kL
+  pf: number;           // power factor 0..1
+};
+
+function machineKpi(machineId: string): Kpi {
+  const kwh = +r(machineId + "k", 80, 360).toFixed(0);
+  const production = +r(machineId + "p", 8000, 62000).toFixed(0);
+  const rejection = +r(machineId + "r", 50, 1200).toFixed(0);
+  const wasted = +(kwh * r(machineId + "w", 0.04, 0.18)).toFixed(0);
+  const sec = +(kwh * 1000 / production).toFixed(2);
+  const water = +r(machineId + "wa", 0.4, 6.5).toFixed(2);
+  const pf = +r(machineId + "pf", 0.55, 0.97).toFixed(2);
+  return { kwh, production, rejection, wasted, sec, water, pf };
+}
+
+function aggregateKpi(kpis: Kpi[]): Kpi {
+  if (!kpis.length) return { kwh: 0, production: 0, rejection: 0, wasted: 0, sec: 0, water: 0, pf: 0 };
+  const kwh = kpis.reduce((s, k) => s + k.kwh, 0);
+  const production = kpis.reduce((s, k) => s + k.production, 0);
+  const rejection = kpis.reduce((s, k) => s + k.rejection, 0);
+  const wasted = kpis.reduce((s, k) => s + k.wasted, 0);
+  const water = +kpis.reduce((s, k) => s + k.water, 0).toFixed(2);
+  const sec = production ? +(kwh * 1000 / production).toFixed(2) : 0;
+  const pf = +(kpis.reduce((s, k) => s + k.pf * k.kwh, 0) / (kwh || 1)).toFixed(2);
+  return { kwh, production, rejection, wasted, sec, water, pf };
+}
+
+// Build hierarchy
+type Row = {
+  id: string;
+  level: 0 | 1 | 2;
+  name: string;
+  subtitle?: string;
+  kpi: Kpi;
+  children: Row[];
+};
+
+function buildTree(): Row[] {
+  return PLANTS.map((p) => {
+    const lines = LINES.filter((l) => l.plantId === p.id).map((l) => {
+      const machines = MACHINES.filter((m) => m.lineId === l.id).map((m) => ({
+        id: m.id, level: 2 as const, name: m.name, subtitle: m.type, kpi: machineKpi(m.id), children: [],
+      }));
+      return {
+        id: l.id, level: 1 as const, name: l.name, subtitle: l.product,
+        kpi: aggregateKpi(machines.map((c) => c.kpi)), children: machines,
+      };
+    });
+    return {
+      id: p.id, level: 0 as const, name: p.name, subtitle: p.location,
+      kpi: aggregateKpi(lines.map((c) => c.kpi)), children: lines,
+    };
+  });
+}
 
 function MaintenancePage() {
-  const loading = useInitialLoad(500);
-  const totalKwh = energyByMachine.reduce((s, m) => s + m.kwh, 0);
-  const avgSec = (energyByMachine.reduce((s, m) => s + m.sec, 0) / energyByMachine.length).toFixed(3);
+  const loading = useInitialLoad(400);
+  const [duration, setDuration] = useState("Current Month");
+  const tree = useMemo(buildTree, []);
+  const [open, setOpen] = useState<Set<string>>(new Set(["P1"]));
+  const [chartFor, setChartFor] = useState<string | null>(null);
 
-  if (loading) return <PageSkeleton kpis={4} rows={5} />;
+  useEffect(() => { applyChartTheme(); }, []);
+
+  const toggle = (id: string) =>
+    setOpen((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+
+  const totals = useMemo(() => aggregateKpi(tree.map((p) => p.kpi)), [tree]);
+  const totalKwhAll = totals.kwh || 1;
+
+  if (loading) return <PageSkeleton kpis={4} rows={6} />;
 
   return (
     <div className="p-6 space-y-4">
       <div>
         <div className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Analysis · Maintenance</div>
         <h1 className="text-2xl font-semibold tracking-tight mt-1">Maintenance & EMS</h1>
-        <p className="text-sm text-muted-foreground mt-1">Energy Management System — specific energy consumption per machine and production module</p>
+        <p className="text-sm text-muted-foreground mt-1">
+          Plant → Line → Machine drill-down. Energy, production, rejection, SEC, water and contribution KPIs.
+        </p>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Stat label="Total kWh / hr" value={totalKwh.toFixed(1)} icon={<Zap className="size-4" />} accent="text-accent" />
-        <Stat label="Avg SEC" value={avgSec} unit="kWh/unit" icon={<Gauge className="size-4" />} accent="text-primary" />
-        <Stat label="Critical Machines" value={MACHINES.filter((m) => m.critical).length.toString()} icon={<Bolt className="size-4" />} accent="text-status-warning" />
-        <Stat label="Open Maint. Orders" value="3" icon={<Wrench className="size-4" />} accent="text-status-down" />
-      </div>
-
+      {/* Duration filter */}
       <Card className="bg-surface">
-        <CardHeader className="pb-2"><CardTitle className="text-sm">Energy Consumption · 14-day trend per product line</CardTitle></CardHeader>
-        <CardContent>
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={energyTrend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Area type="monotone" dataKey="Soap" stackId="1" stroke="var(--chart-1)" fill="var(--chart-1)" fillOpacity={0.4} />
-                <Area type="monotone" dataKey="Beverages" stackId="1" stroke="var(--chart-2)" fill="var(--chart-2)" fillOpacity={0.4} />
-                <Area type="monotone" dataKey="Cookies" stackId="1" stroke="var(--chart-3)" fill="var(--chart-3)" fillOpacity={0.4} />
-                <Area type="monotone" dataKey="Masala" stackId="1" stroke="var(--chart-4)" fill="var(--chart-4)" fillOpacity={0.4} />
-                <Area type="monotone" dataKey="Juices" stackId="1" stroke="var(--chart-5)" fill="var(--chart-5)" fillOpacity={0.4} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+        <CardContent className="py-3 flex flex-wrap items-center gap-3">
+          <span className="text-sm text-muted-foreground">Duration:</span>
+          <Select value={duration} onValueChange={setDuration}>
+            <SelectTrigger className="h-8 w-44 bg-primary/10 text-primary border-primary/20 font-medium">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {["Current Shift", "Today", "Current Week", "Current Month", "Last 30 Days", "Last 90 Days"].map((d) => (
+                <SelectItem key={d} value={d}>{d}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <span className="text-sm font-mono text-muted-foreground inline-flex items-center gap-2">
+            <Calendar className="size-3.5" /> 01 May 2026 — 15 May 2026
+          </span>
         </CardContent>
       </Card>
 
+      {/* Top KPI cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Stat label="Total Energy Consumption" value={totals.kwh.toLocaleString()} unit="kWh" delta={-42.5} icon={<Zap className="size-4" />} tone="primary" />
+        <Stat label="Weighted Avg Power Factor" value={totals.pf.toFixed(2)} unit={`Target ≥ 0.95`} delta={4.5} icon={<Gauge className="size-4" />} tone="success" dot={totals.pf >= 0.95 ? "ok" : totals.pf >= 0.85 ? "warn" : "down"} />
+        <Stat label="Total Production" value={totals.production.toLocaleString()} unit="units" delta={-24.7} icon={<Package className="size-4" />} tone="violet" />
+        <Stat label="Specific Energy Consumption" value={(totals.kwh * 1000 / (totals.production || 1)).toFixed(2)} unit="Wh/Unit" delta={20.7} icon={<Activity className="size-4" />} tone="warning" />
+      </div>
+
+      {/* Hierarchy table */}
       <Card className="bg-surface">
-        <CardHeader className="pb-2"><CardTitle className="text-sm">Specific Energy Consumption · per machine</CardTitle></CardHeader>
-        <CardContent>
+        <CardContent className="pt-5">
+          <div className="flex items-center justify-between mb-3">
+            <div className="text-sm font-semibold">Plants → Lines → Machines</div>
+            <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">Avg PF</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-down" /> &lt; 0.85</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-warning" /> 0.85 – 0.95</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-running" /> &gt; 0.95</span>
+            </div>
+          </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm min-w-[1100px]">
               <thead className="text-[11px] uppercase tracking-wider text-muted-foreground">
                 <tr className="border-b border-border">
-                  <th className="text-left py-2 font-medium">Machine</th>
-                  <th className="text-left py-2 font-medium">Line</th>
-                  <th className="text-right py-2 font-medium">Power (kW)</th>
-                  <th className="text-right py-2 font-medium">SEC (kWh/unit)</th>
-                  <th className="text-left py-2 font-medium">Status</th>
+                  <th className="text-left py-2 font-medium pl-2 w-[24%]">Name</th>
+                  <th className="text-right py-2 font-medium">Total Energy (kWh)</th>
+                  <th className="text-right py-2 font-medium">Production</th>
+                  <th className="text-right py-2 font-medium">Rejection</th>
+                  <th className="text-right py-2 font-medium">Energy Wasted (kWh)</th>
+                  <th className="text-center py-2 font-medium">Avg PF</th>
+                  <th className="text-right py-2 font-medium">SEC (Wh/Unit)</th>
+                  <th className="text-right py-2 font-medium">Water (kL)</th>
+                  <th className="text-right py-2 font-medium pr-2">Energy Contrib. %</th>
                 </tr>
               </thead>
               <tbody>
-                {energyByMachine.map((m) => (
-                  <tr key={m.id} className="border-b border-border/60 last:border-0">
-                    <td className="py-2.5 font-medium">{m.name}</td>
-                    <td className="py-2.5 text-muted-foreground text-xs">{lineById(m.lineId)?.name}</td>
-                    <td className="py-2.5 text-right num">{m.kwh}</td>
-                    <td className="py-2.5 text-right num">{m.sec}</td>
-                    <td className="py-2.5">
-                      {m.sec > 0.2
-                        ? <span className="inline-flex items-center gap-1 text-status-down text-xs uppercase tracking-wider">High</span>
-                        : m.sec > 0.13
-                          ? <span className="inline-flex items-center gap-1 text-status-warning text-xs uppercase tracking-wider">Watch</span>
-                          : <span className="inline-flex items-center gap-1 text-status-running text-xs uppercase tracking-wider">Optimal</span>}
-                    </td>
-                  </tr>
+                {tree.map((plant) => (
+                  <RowGroup
+                    key={plant.id}
+                    row={plant}
+                    open={open}
+                    toggle={toggle}
+                    chartFor={chartFor}
+                    setChartFor={setChartFor}
+                    totalKwhAll={totalKwhAll}
+                  />
                 ))}
               </tbody>
             </table>
@@ -109,19 +187,274 @@ function MaintenancePage() {
   );
 }
 
-function Stat({ label, value, unit, icon, accent }: { label: string; value: string; unit?: string; icon: React.ReactNode; accent: string }) {
+// ---------- Recursive row renderer ----------
+function RowGroup({
+  row, open, toggle, chartFor, setChartFor, totalKwhAll,
+}: {
+  row: Row;
+  open: Set<string>;
+  toggle: (id: string) => void;
+  chartFor: string | null;
+  setChartFor: (id: string | null) => void;
+  totalKwhAll: number;
+}) {
+  const isOpen = open.has(row.id);
+  const showChart = chartFor === row.id;
+  const indent = row.level === 0 ? 0 : row.level === 1 ? 24 : 48;
+  const bg = row.level === 0 ? "bg-surface-elevated/40 font-semibold" : row.level === 1 ? "bg-surface/40" : "";
+  const hasChildren = row.children.length > 0;
+
+  return (
+    <>
+      <tr className={`border-b border-border/50 hover:bg-muted/30 transition-colors ${bg}`}>
+        <td className="py-2.5 pl-2">
+          <div className="flex items-center gap-2" style={{ paddingLeft: indent }}>
+            {hasChildren ? (
+              <button onClick={() => toggle(row.id)} className="rounded hover:bg-muted p-0.5 transition-colors" aria-label="Toggle">
+                <ChevronRight className={`size-4 transition-transform ${isOpen ? "rotate-90" : ""}`} />
+              </button>
+            ) : (
+              <span className="w-5" />
+            )}
+            <button
+              onClick={() => setChartFor(showChart ? null : row.id)}
+              className={`text-left ${showChart ? "text-primary" : "hover:text-primary"} transition-colors`}
+            >
+              <div className="leading-tight">{row.name}</div>
+              {row.subtitle && <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-normal">{row.subtitle}</div>}
+            </button>
+          </div>
+        </td>
+        <td className="py-2.5 text-right num">{row.kpi.kwh.toLocaleString()}</td>
+        <td className="py-2.5 text-right num">{row.kpi.production.toLocaleString()}</td>
+        <td className="py-2.5 text-right num text-status-down">{row.kpi.rejection.toLocaleString()}</td>
+        <td className="py-2.5 text-right num text-status-warning">{row.kpi.wasted.toLocaleString()}</td>
+        <td className="py-2.5 text-center"><PfPill v={row.kpi.pf} /></td>
+        <td className="py-2.5 text-right num">{row.kpi.sec.toFixed(2)}</td>
+        <td className="py-2.5 text-right num">{row.kpi.water.toFixed(2)}</td>
+        <td className="py-2.5 text-right num pr-2">
+          <ContribCell pct={(row.kpi.kwh / totalKwhAll) * 100} />
+        </td>
+      </tr>
+
+      {showChart && (
+        <tr>
+          <td colSpan={9} className="bg-muted/20 p-4 border-b border-border/50">
+            <ExpansionChart row={row} />
+          </td>
+        </tr>
+      )}
+
+      {isOpen && row.children.map((child) => (
+        <RowGroup
+          key={child.id}
+          row={child}
+          open={open}
+          toggle={toggle}
+          chartFor={chartFor}
+          setChartFor={setChartFor}
+          totalKwhAll={totalKwhAll}
+        />
+      ))}
+    </>
+  );
+}
+
+// ---------- Cells ----------
+function PfPill({ v }: { v: number }) {
+  const tone = v >= 0.95 ? "bg-status-running/15 text-status-running" : v >= 0.85 ? "bg-status-warning/15 text-status-warning" : "bg-status-down/15 text-status-down";
+  return <span className={`inline-flex items-center justify-center min-w-[48px] px-2 py-0.5 rounded-md text-xs font-semibold num ${tone}`}>{v.toFixed(2)}</span>;
+}
+
+function ContribCell({ pct }: { pct: number }) {
+  return (
+    <div className="inline-flex items-center gap-2 justify-end w-full">
+      <div className="flex-1 max-w-[80px] h-1.5 bg-muted rounded-full overflow-hidden">
+        <div className="h-full bg-primary" style={{ width: `${Math.min(100, pct)}%` }} />
+      </div>
+      <span className="num text-xs w-12 text-right">{pct.toFixed(1)}%</span>
+    </div>
+  );
+}
+
+function Stat({
+  label, value, unit, delta, icon, tone, dot,
+}: {
+  label: string; value: string; unit?: string; delta?: number;
+  icon: React.ReactNode; tone: "primary" | "success" | "violet" | "warning";
+  dot?: "ok" | "warn" | "down";
+}) {
+  const toneBg = { primary: "bg-primary text-primary-foreground", success: "bg-status-running text-white", violet: "bg-violet-500 text-white", warning: "bg-status-warning text-white" }[tone];
+  const dotColor = dot === "ok" ? "bg-status-running" : dot === "warn" ? "bg-status-warning" : dot === "down" ? "bg-status-down" : "";
   return (
     <Card className="bg-surface">
       <CardContent className="pt-5">
-        <div className="flex items-center justify-between">
+        <div className="flex items-start justify-between">
           <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{label}</div>
-          <span className={accent}>{icon}</span>
+          <span className={`size-9 rounded-lg inline-flex items-center justify-center ${toneBg}`}>{icon}</span>
         </div>
-        <div className="flex items-baseline gap-1 mt-1">
-          <div className={`num text-3xl font-semibold ${accent}`}>{value}</div>
+        <div className="flex items-baseline gap-2 mt-2">
+          <div className="num text-3xl font-semibold tracking-tight">{value}</div>
           {unit && <span className="text-xs text-muted-foreground">{unit}</span>}
+          {dot && <span className={`size-2 rounded-full ${dotColor} ml-1`} />}
         </div>
+        {delta !== undefined && (
+          <div className={`mt-2 text-xs num ${delta >= 0 ? "text-status-running" : "text-status-down"}`}>
+            {delta >= 0 ? "↑" : "↓"} {Math.abs(delta).toFixed(1)}% <span className="text-muted-foreground">vs prev</span>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
 }
+
+// ---------- Expansion chart ----------
+const MODULES = [
+  { v: "energy", label: "Energy Consumption" },
+  { v: "sec", label: "Specific Energy Consumption" },
+  { v: "production", label: "Production QTY" },
+  { v: "runhrs", label: "Run Hrs vs Energy Consumption" },
+  { v: "timeseries", label: "Time Series Data" },
+];
+
+function ExpansionChart({ row }: { row: Row }) {
+  const [moduleKey, setModuleKey] = useState("energy");
+  const [periodicity, setPeriodicity] = useState("Daily");
+  const chartRef = useRef<HighchartsReact.RefObject>(null);
+
+  const days = 14;
+  const labels = Array.from({ length: days }, (_, i) => `${String(i + 1).padStart(2, "0")} May`);
+
+  const seedKey = row.id + moduleKey;
+  const series = useMemo(() => {
+    if (moduleKey === "runhrs") {
+      const hrs = labels.map((_, i) => +r(seedKey + "h" + i, 4, 22).toFixed(1));
+      const energy = labels.map((_, i) => +r(seedKey + "e" + i, 60, 200).toFixed(1));
+      return [
+        { type: "column" as const, name: "Run Hrs", yAxis: 0, data: hrs, color: "#0d9488" },
+        { type: "spline" as const, name: "Energy (kWh)", yAxis: 1, data: energy, color: "#f59e0b" },
+      ];
+    }
+    if (moduleKey === "timeseries") {
+      const pts = Array.from({ length: 48 }, (_, i) => +r(seedKey + i, 60, 180).toFixed(1));
+      return [{ type: "areaspline" as const, name: "Power (kW)", data: pts, color: "#0ea5e9", fillOpacity: 0.25 }];
+    }
+    const dataMap: Record<string, [string, string, number, number]> = {
+      energy:     ["Energy", "kWh", 60, 160],
+      sec:        ["SEC", "Wh/Unit", 8, 60],
+      production: ["Production", "Units", 1500, 5500],
+    };
+    const [name, unit, lo, hi] = dataMap[moduleKey];
+    const data = labels.map((_, i) => {
+      // Deterministic dip on day 3 + 10 to mirror the screenshot
+      let v = +r(seedKey + i, lo, hi).toFixed(1);
+      if (i === 2) v = +(v * 0.08).toFixed(1);
+      if (i === 9) v = +(v * 0.05).toFixed(1);
+      return v;
+    });
+    return [{ type: "column" as const, name: `${name} (${unit})`, data, color: "#1d4ed8" }];
+  }, [moduleKey, seedKey]);
+
+  const isDual = moduleKey === "runhrs";
+  const options: Highcharts.Options = {
+    chart: { height: 320, zoomType: "x" },
+    title: {
+      text: `${MODULES.find((m) => m.v === moduleKey)?.label} — ${row.level === 2 ? "Trend" : row.level === 1 ? "Line — Machine Wise" : "Plant — Line Wise"}`,
+      style: { fontSize: "13px", fontWeight: "600" },
+    },
+    subtitle: { text: "Drag to zoom · Shift+drag to pan · Click Reset Zoom to restore", style: { fontSize: "10px" } },
+    xAxis: { categories: labels, crosshair: true },
+    yAxis: isDual
+      ? [
+          { title: { text: "Run Hrs" } },
+          { title: { text: "kWh" }, opposite: true },
+        ]
+      : { title: { text: moduleKey === "sec" ? "Wh/Unit" : moduleKey === "production" ? "Units" : "kWh" } },
+    legend: { enabled: isDual },
+    plotOptions: {
+      column: {
+        borderRadius: 3,
+        dataLabels: {
+          enabled: true,
+          style: { fontSize: "10px", fontWeight: "600", textOutline: "none", color: "#fff" },
+          backgroundColor: "rgba(15,23,42,0.85)",
+          padding: 3,
+          borderRadius: 4,
+          y: 14,
+        },
+      },
+    },
+    tooltip: { shared: true },
+    credits: { enabled: false },
+    series,
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Module">
+          <Select value={moduleKey} onValueChange={setModuleKey}>
+            <SelectTrigger className="h-9 w-56"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {MODULES.map((m) => <SelectItem key={m.v} value={m.v}>{m.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label="Product">
+          <Select defaultValue="all"><SelectTrigger className="h-9 w-40"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="all">All</SelectItem></SelectContent>
+          </Select>
+        </Field>
+        <Field label="Product Capacity">
+          <Select defaultValue="all"><SelectTrigger className="h-9 w-40"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="all">All</SelectItem></SelectContent>
+          </Select>
+        </Field>
+        <div className="ml-auto flex items-end gap-3">
+          <span className="text-sm text-muted-foreground pb-2">Duration:</span>
+          <span className="text-xs font-mono pb-2 inline-flex items-center gap-2 text-muted-foreground"><Calendar className="size-3.5" /> 01 May — 15 May 2026</span>
+          <Field label="Periodicity">
+            <Select value={periodicity} onValueChange={setPeriodicity}>
+              <SelectTrigger className="h-9 w-32"><SelectValue /></SelectTrigger>
+              <SelectContent>{["Hourly", "Daily", "Weekly", "Monthly"].map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+            </Select>
+          </Field>
+        </div>
+      </div>
+
+      <Card className="bg-surface">
+        <CardContent className="pt-4">
+          <HighchartsReact highcharts={Highcharts} options={options} ref={chartRef} />
+          <div className="flex justify-end mt-2">
+            <Button size="sm" variant="outline" onClick={() => chartRef.current?.chart?.zoomOut()}>Reset Zoom</Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Children quick summary when drilling into Plant or Line */}
+      {row.children.length > 0 && (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2">
+          {row.children.map((c) => (
+            <div key={c.id} className="rounded-lg border border-border bg-surface p-3">
+              <div className="text-[10px] uppercase tracking-wider text-muted-foreground truncate">{c.name}</div>
+              <div className="num text-lg font-semibold mt-1">{c.kpi.kwh.toLocaleString()} <span className="text-[10px] text-muted-foreground">kWh</span></div>
+              <div className="text-[11px] text-muted-foreground num mt-0.5">SEC {c.kpi.sec.toFixed(1)} · PF {c.kpi.pf.toFixed(2)}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-[10px] uppercase tracking-wider text-muted-foreground bg-primary/10 text-primary px-1.5 py-0.5 rounded w-fit font-medium">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+// satisfy unused import warning if any
+void lineById; void Droplet; void AlertTriangle;
