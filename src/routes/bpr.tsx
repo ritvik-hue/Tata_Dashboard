@@ -1,12 +1,19 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
 import { StatusPill } from "@/components/StatusPill";
-import { BPRS, MACHINES, PLANTS, LINES, machineById, lineById } from "@/lib/mock-data";
-import { ChevronRight, ArrowLeft, CircleCheck, CircleAlert, Clock } from "lucide-react";
+import {
+  BPRS, MACHINES, PLANTS, LINES, PLAN, machineById, lineById,
+} from "@/lib/mock-data";
+import {
+  ArrowLeft, CircleCheck, CircleAlert, Clock, Activity, ChevronRight,
+  Factory, Package, User, Hash, Play, Flag, Gauge, AlertTriangle,
+} from "lucide-react";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 
 export const Route = createFileRoute("/bpr")({
@@ -14,175 +21,144 @@ export const Route = createFileRoute("/bpr")({
   component: BPRPage,
 });
 
-function fmt(t: string) { return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+const fmtTime = (t: string) =>
+  new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" });
+const fmtDate = (t: string) =>
+  new Date(t).toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" });
+
+/* ─────────────────────────  Page  ───────────────────────── */
 
 function BPRPage() {
   const loading = useInitialLoad(500);
-  const [plantId, setPlantId] = useState(PLANTS[0].id);
+  const [plantId, setPlantId] = useState<string>("all");
+  const [lineId, setLineId] = useState<string>("all");
+  const [tab, setTab] = useState<"active" | "completed">("active");
   const [activeBprId, setActiveBprId] = useState<string | null>(null);
   const [drillMachineId, setDrillMachineId] = useState<string | null>(null);
 
-  const plantLines = LINES.filter((l) => l.plantId === plantId);
-  const plantBprs = useMemo(() => BPRS.filter((b) => plantLines.some((l) => l.id === b.lineId)), [plantId]);
-  const activeBpr = activeBprId ? BPRS.find((b) => b.id === activeBprId) : plantBprs[0];
+  const linesForPlant = useMemo(
+    () => (plantId === "all" ? LINES : LINES.filter((l) => l.plantId === plantId)),
+    [plantId],
+  );
 
-  if (drillMachineId && activeBpr) {
-    return <MachineTimeline machineId={drillMachineId} bprId={activeBpr.id} onBack={() => setDrillMachineId(null)} />;
-  }
+  // Build BPRs: active from BPRS, completed from PLAN where status === 'completed'
+  const completedBprs = useMemo(() => PLAN.filter((p) => p.status === "completed").map((p) => ({
+    id: `BPR-${p.batchNo}`, batchNo: p.batchNo, lineId: p.lineId, product: lineById(p.lineId)?.product ?? "",
+    sku: p.sku, skuName: p.skuName, startTime: p.startTime, endTime: p.endTime,
+    status: "completed" as const, operator: "R. Kumar", supervisor: "S. Patil",
+    targetQty: p.targetQty, actualQty: p.actualQty, rejectedQty: p.rejectedQty,
+    oee: p.oee, machines: MACHINES.filter((m) => m.lineId === p.lineId).map((m) => m.id),
+  })), []);
+
+  const activeBprs = useMemo(() => BPRS.map((b) => {
+    const plan = PLAN.find((p) => p.batchNo === b.batchNo);
+    return { ...b, skuName: plan?.skuName ?? b.sku, rejectedQty: plan?.rejectedQty ?? 0, oee: plan?.oee ?? 0.78, endTime: plan?.endTime ?? null };
+  }), []);
+
+  const filterByScope = <T extends { lineId: string }>(arr: T[]) => arr.filter((b) => {
+    if (lineId !== "all") return b.lineId === lineId;
+    if (plantId !== "all") return linesForPlant.some((l) => l.id === b.lineId);
+    return true;
+  });
+
+  const list = tab === "active" ? filterByScope(activeBprs) : filterByScope(completedBprs);
+  const activeBpr = useMemo(() => list.find((b) => b.id === activeBprId) ?? list[0], [list, activeBprId]);
 
   if (loading) return <PageSkeleton kpis={0} rows={6} />;
 
+  if (drillMachineId && activeBpr) {
+    return <MachineDrill machineId={drillMachineId} bpr={activeBpr} onBack={() => setDrillMachineId(null)} />;
+  }
+
   return (
     <div className="p-6 space-y-4">
+      {/* Header */}
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
           <div className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Batch Production Record</div>
           <h1 className="text-2xl font-semibold tracking-tight mt-1">BPR Timeline</h1>
-          <p className="text-sm text-muted-foreground mt-1">Active BPRs by plant and product · double-click a machine for its timeline</p>
+          <p className="text-sm text-muted-foreground mt-1">Live and historical batch records · click any machine in the flow to drill into its timeline</p>
         </div>
         <div className="flex items-center gap-2">
-          <Select value={plantId} onValueChange={setPlantId}>
-            <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
-            <SelectContent>{PLANTS.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
+          <Select value={plantId} onValueChange={(v) => { setPlantId(v); setLineId("all"); setActiveBprId(null); }}>
+            <SelectTrigger className="w-44"><SelectValue placeholder="All Plants" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Plants</SelectItem>
+              {PLANTS.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={lineId} onValueChange={(v) => { setLineId(v); setActiveBprId(null); }}>
+            <SelectTrigger className="w-44"><SelectValue placeholder="All Lines" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Lines</SelectItem>
+              {linesForPlant.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+            </SelectContent>
           </Select>
         </div>
       </div>
 
       <div className="grid grid-cols-12 gap-4">
-        {/* Left: line flow / BPR list */}
-        <Card className="bg-surface col-span-12 lg:col-span-4">
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Active BPRs · Line Flow</CardTitle></CardHeader>
-          <CardContent className="space-y-2">
-            {plantBprs.map((b) => {
+        {/* Left: BPR list */}
+        <div className="col-span-12 lg:col-span-4 space-y-3">
+          <Tabs value={tab} onValueChange={(v) => { setTab(v as any); setActiveBprId(null); }}>
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="active">Active · {filterByScope(activeBprs).length}</TabsTrigger>
+              <TabsTrigger value="completed">Completed · {filterByScope(completedBprs).length}</TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          <div className="space-y-2">
+            {list.length === 0 && (
+              <Card className="bg-surface"><CardContent className="py-8 text-center text-sm text-muted-foreground">No BPRs in this scope.</CardContent></Card>
+            )}
+            {list.map((b) => {
               const line = lineById(b.lineId);
               const isActive = b.id === activeBpr?.id;
+              const pct = Math.min(100, Math.round((b.actualQty / b.targetQty) * 100));
               return (
                 <button
                   key={b.id}
                   onClick={() => setActiveBprId(b.id)}
-                  className={`w-full text-left rounded-md border p-3 transition ${isActive ? "border-primary bg-primary/5" : "border-border bg-card hover:border-primary/50"}`}
+                  className={`w-full text-left rounded-md border p-3 transition-all duration-200 ${
+                    isActive ? "border-primary bg-primary/5 shadow-[0_0_0_1px_var(--primary)]" : "border-border bg-card hover:border-primary/40 hover:translate-x-0.5"
+                  }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-xs text-muted-foreground">{line?.name} · {b.product}</div>
-                      <div className="text-sm font-semibold mono mt-0.5">{b.batchNo}</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[10px] uppercase tracking-wider text-muted-foreground truncate">{line?.name} · {b.product}</div>
+                      <div className="text-sm font-semibold mono mt-0.5 truncate">{b.batchNo}</div>
+                      <div className="text-xs text-muted-foreground truncate mt-0.5">{(b as any).skuName ?? b.sku}</div>
                     </div>
-                    <ChevronRight className="size-4 text-muted-foreground" />
+                    <Badge variant="outline" className={
+                      b.status === "active"
+                        ? "bg-status-running/10 text-status-running border-status-running/30 uppercase tracking-wider text-[10px]"
+                        : "bg-primary/10 text-primary border-primary/30 uppercase tracking-wider text-[10px]"
+                    }>{b.status}</Badge>
                   </div>
-                  {/* Mini line flow */}
-                  <div className="mt-3 flex items-center gap-1 overflow-x-auto">
-                    {b.machines.map((mid, i) => {
-                      const m = machineById(mid);
-                      if (!m) return null;
-                      const tone = m.status === "running" ? "bg-status-running"
-                        : m.status === "down" ? "bg-status-down"
-                        : m.status === "warning" ? "bg-status-warning"
-                        : m.status === "changeover" ? "bg-status-changeover" : "bg-status-idle";
-                      return (
-                        <div key={mid} className="flex items-center gap-1 shrink-0">
-                          <span title={m.name} className={`block size-2 rounded-full ${tone}`} />
-                          {i < b.machines.length - 1 && <span className="block w-3 h-px bg-border" />}
-                        </div>
-                      );
-                    })}
+                  <div className="mt-2.5">
+                    <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-1">
+                      <span className="mono">{b.actualQty.toLocaleString()} / {b.targetQty.toLocaleString()}</span>
+                      <span className="mono">{pct}%</span>
+                    </div>
+                    <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                      <div
+                        className={`h-full ${b.status === "active" ? "bg-status-running" : "bg-primary"} transition-all duration-500`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
                   </div>
                 </button>
               );
             })}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
         {/* Right: BPR detail */}
         <div className="col-span-12 lg:col-span-8 space-y-4">
-          {activeBpr && (
-            <>
-              <Card className="bg-surface">
-                <CardHeader className="pb-2">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div>
-                      <CardTitle className="text-sm">BPR Header</CardTitle>
-                      <div className="text-lg font-semibold mono mt-1">{activeBpr.batchNo}</div>
-                    </div>
-                    <Badge variant="outline" className="bg-status-running/10 text-status-running border-status-running/30 uppercase tracking-wider">{activeBpr.status}</Badge>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-                    <Field label="Product" value={activeBpr.product} />
-                    <Field label="SKU" value={activeBpr.sku} mono />
-                    <Field label="Line" value={lineById(activeBpr.lineId)?.name ?? ""} />
-                    <Field label="Operator" value={activeBpr.operator} />
-                    <Field label="Supervisor" value={activeBpr.supervisor} />
-                    <Field label="Started" value={fmt(activeBpr.startTime)} mono />
-                    <Field label="Target" value={activeBpr.targetQty.toLocaleString()} mono />
-                    <Field label="Actual" value={activeBpr.actualQty.toLocaleString()} mono />
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="bg-surface">
-                <CardHeader className="pb-2"><CardTitle className="text-sm">Machine Line Flow · Click to log · Double-click to drill in</CardTitle></CardHeader>
-                <CardContent>
-                  <div className="flex items-stretch gap-2 overflow-x-auto pb-2">
-                    {activeBpr.machines.map((mid, i) => {
-                      const m = machineById(mid);
-                      if (!m) return null;
-                      return (
-                        <div key={mid} className="flex items-center gap-2 shrink-0">
-                          <button
-                            onDoubleClick={() => setDrillMachineId(mid)}
-                            className="w-44 text-left rounded-md border border-border bg-card p-3 hover:border-primary/60 transition"
-                          >
-                            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Step {i + 1} · {m.type}</div>
-                            <div className="text-sm font-medium leading-tight mt-1">{m.name}</div>
-                            <div className="mt-2"><StatusPill status={m.status} /></div>
-                          </button>
-                          {i < activeBpr.machines.length - 1 && <ChevronRight className="size-4 text-muted-foreground shrink-0" />}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="bg-surface">
-                <CardHeader className="pb-2"><CardTitle className="text-sm">BPR Step Register · CCP Sign-off</CardTitle></CardHeader>
-                <CardContent>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                        <tr className="border-b border-border">
-                          <th className="text-left py-2 font-medium">#</th>
-                          <th className="text-left py-2 font-medium">Process</th>
-                          <th className="text-left py-2 font-medium">Cat</th>
-                          <th className="text-left py-2 font-medium">CCP</th>
-                          <th className="text-left py-2 font-medium">Checked</th>
-                          <th className="text-left py-2 font-medium">Spec</th>
-                          <th className="text-left py-2 font-medium">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {activeBpr.steps.map((s) => (
-                          <tr key={s.step} className="border-b border-border/60 last:border-0">
-                            <td className="py-2.5 mono">{s.step}</td>
-                            <td className="py-2.5 font-medium">{s.process}</td>
-                            <td className="py-2.5 text-muted-foreground">{s.cat}</td>
-                            <td className="py-2.5">{s.ccp ? <Badge variant="outline" className="bg-accent/10 text-accent border-accent/30">CCP</Badge> : <span className="text-muted-foreground">—</span>}</td>
-                            <td className="py-2.5">{s.checked}</td>
-                            <td className="py-2.5 text-muted-foreground">{s.spec}</td>
-                            <td className="py-2.5">
-                              {s.status === "ok" && <span className="inline-flex items-center gap-1 text-status-running text-xs"><CircleCheck className="size-3.5" /> Signed {s.signedBy ? `· ${s.signedBy}` : ""}</span>}
-                              {s.status === "pending" && <span className="inline-flex items-center gap-1 text-muted-foreground text-xs"><Clock className="size-3.5" /> Pending</span>}
-                              {s.status === "alert" && <span className="inline-flex items-center gap-1 text-status-down text-xs"><CircleAlert className="size-3.5" /> Alert</span>}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </CardContent>
-              </Card>
-            </>
+          {activeBpr ? (
+            <BPRDetail bpr={activeBpr} onMachineClick={setDrillMachineId} />
+          ) : (
+            <Card className="bg-surface"><CardContent className="py-16 text-center text-sm text-muted-foreground">Select a BPR to view its line flow.</CardContent></Card>
           )}
         </div>
       </div>
@@ -190,34 +166,205 @@ function BPRPage() {
   );
 }
 
-function Field({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+/* ─────────────────────────  Right panel: BPR detail  ───────────────────────── */
+
+interface BPRView {
+  id: string; batchNo: string; lineId: string; product: string; sku: string;
+  skuName?: string; startTime: string; endTime: string | null;
+  status: "active" | "completed" | "released" | "hold";
+  operator: string; supervisor: string;
+  targetQty: number; actualQty: number; rejectedQty: number;
+  oee: number; machines: string[];
+}
+
+function BPRDetail({ bpr, onMachineClick }: { bpr: BPRView; onMachineClick: (id: string) => void }) {
+  const line = lineById(bpr.lineId);
+  const isCompleted = bpr.status === "completed";
+  const pct = Math.min(100, Math.round((bpr.actualQty / bpr.targetQty) * 100));
+  const machines = bpr.machines.map(machineById).filter(Boolean) as ReturnType<typeof machineById>[];
+
   return (
-    <div>
-      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className={`mt-0.5 font-medium ${mono ? "mono text-sm" : ""}`}>{value}</div>
+    <>
+      {/* Header card */}
+      <Card className="bg-surface overflow-hidden">
+        <CardContent className="p-5">
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <div>
+              <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-muted-foreground">
+                <Factory className="size-3" /> {line?.name} · {bpr.product}
+              </div>
+              <div className="text-2xl font-semibold mono mt-1.5">{bpr.batchNo}</div>
+              <div className="text-sm text-muted-foreground mt-0.5">{bpr.skuName ?? bpr.sku} <span className="mono text-xs ml-1">· {bpr.sku}</span></div>
+            </div>
+            <Badge variant="outline" className={
+              isCompleted
+                ? "bg-primary/10 text-primary border-primary/30 uppercase tracking-wider"
+                : "bg-status-running/10 text-status-running border-status-running/30 uppercase tracking-wider"
+            }>
+              {isCompleted ? <Flag className="size-3 mr-1 inline" /> : <Play className="size-3 mr-1 inline" />}
+              {bpr.status}
+            </Badge>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5">
+            <Field icon={<Hash className="size-3" />} label="Target Qty" value={bpr.targetQty.toLocaleString()} mono />
+            <Field icon={<Package className="size-3" />} label="Actual Qty" value={bpr.actualQty.toLocaleString()} mono accent />
+            <Field icon={<AlertTriangle className="size-3" />} label="Rejected" value={bpr.rejectedQty.toLocaleString()} mono warn />
+            <Field icon={<Gauge className="size-3" />} label="OEE" value={`${(bpr.oee * 100).toFixed(1)}%`} mono />
+            <Field icon={<Clock className="size-3" />} label="Started" value={`${fmtDate(bpr.startTime)} ${fmtTime(bpr.startTime)}`} mono />
+            <Field icon={<Clock className="size-3" />} label={isCompleted ? "Completed" : "ETA"} value={bpr.endTime ? `${fmtDate(bpr.endTime)} ${fmtTime(bpr.endTime)}` : "—"} mono />
+            <Field icon={<User className="size-3" />} label="Operator" value={bpr.operator} />
+            <Field icon={<User className="size-3" />} label="Supervisor" value={bpr.supervisor} />
+          </div>
+
+          <div className="mt-5">
+            <div className="flex items-center justify-between text-xs mb-1.5">
+              <span className="text-muted-foreground">Production progress</span>
+              <span className="mono font-semibold">{pct}%</span>
+            </div>
+            <div className="h-2 bg-muted rounded-full overflow-hidden">
+              <div className={`h-full ${isCompleted ? "bg-primary" : "bg-gradient-to-r from-status-running to-primary"} transition-all duration-700`} style={{ width: `${pct}%` }} />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Whimsical line flow */}
+      <Card className="bg-surface">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center justify-between">
+            <span>Line Flow · {machines.length} machines</span>
+            <span className="text-[10px] text-muted-foreground font-normal normal-case">Click any machine to drill into its timeline</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <LineFlow machines={machines as any} isCompleted={isCompleted} onMachineClick={onMachineClick} bpr={bpr} />
+        </CardContent>
+      </Card>
+    </>
+  );
+}
+
+/* ─────────────────────────  Whimsical animated line flow  ───────────────────────── */
+
+function LineFlow({
+  machines, isCompleted, onMachineClick, bpr,
+}: {
+  machines: NonNullable<ReturnType<typeof machineById>>[];
+  isCompleted: boolean;
+  onMachineClick: (id: string) => void;
+  bpr: BPRView;
+}) {
+  return (
+    <div className="relative overflow-x-auto pb-2">
+      <div className="flex items-stretch gap-0 min-w-max">
+        {machines.map((m, i) => {
+          const status = isCompleted ? "completed" : m.status;
+          const machineQty = isCompleted ? bpr.actualQty : Math.round(bpr.actualQty * (0.95 + (i % 3) * 0.02));
+          return (
+            <div key={m.id} className="flex items-center">
+              <button
+                onClick={() => onMachineClick(m.id)}
+                className="group relative w-52 text-left rounded-lg border border-border bg-card p-3.5 hover:border-primary hover:shadow-[0_8px_24px_-12px_var(--primary)] hover:-translate-y-0.5 transition-all duration-200"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="text-[9px] uppercase tracking-wider text-muted-foreground mono">Step {i + 1}</div>
+                  {m.ccp && <Badge variant="outline" className="bg-accent/10 text-accent border-accent/30 text-[9px] px-1.5 py-0">CCP</Badge>}
+                </div>
+                <div className="text-sm font-semibold leading-tight mt-1.5 group-hover:text-primary transition-colors">{m.name}</div>
+                <div className="text-[10px] text-muted-foreground mt-0.5">{m.type}</div>
+
+                <div className="mt-3 flex items-center justify-between">
+                  {isCompleted ? (
+                    <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30 text-[10px] uppercase tracking-wider">Completed</Badge>
+                  ) : (
+                    <StatusPill status={m.status} />
+                  )}
+                  <ChevronRight className="size-3.5 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
+                </div>
+
+                {/* Qty / params footer */}
+                <div className="mt-3 pt-3 border-t border-border/60 space-y-1">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="text-muted-foreground">Qty produced</span>
+                    <span className="mono font-semibold">{machineQty.toLocaleString()}</span>
+                  </div>
+                  {m.parameters.slice(0, 2).map((p) => (
+                    <div key={p.name} className="flex items-center justify-between text-[10px]">
+                      <span className="text-muted-foreground truncate">{p.name}</span>
+                      <span className={`mono ${p.ok ? "text-foreground" : "text-status-warning"}`}>{p.value}{p.unit}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Pulse for running */}
+                {!isCompleted && m.status === "running" && (
+                  <span className="absolute top-2 right-2 flex size-2">
+                    <span className="absolute inline-flex h-full w-full rounded-full bg-status-running opacity-75 animate-ping" />
+                    <span className="relative inline-flex size-2 rounded-full bg-status-running" />
+                  </span>
+                )}
+              </button>
+
+              {/* Animated connector */}
+              {i < machines.length - 1 && <FlowConnector active={!isCompleted && status === "running"} completed={isCompleted} />}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
-function MachineTimeline({ machineId, bprId, onBack }: { machineId: string; bprId: string; onBack: () => void }) {
+function FlowConnector({ active, completed }: { active: boolean; completed: boolean }) {
+  const color = completed ? "var(--primary)" : active ? "var(--status-running)" : "var(--border)";
+  return (
+    <div className="relative w-10 h-0.5 mx-1 shrink-0" style={{ background: `linear-gradient(90deg, ${color}, ${color})`, opacity: 0.3 }}>
+      {(active || completed) && (
+        <div
+          className="absolute top-1/2 -translate-y-1/2 size-1.5 rounded-full"
+          style={{
+            background: color,
+            boxShadow: `0 0 8px ${color}`,
+            animation: "flow-dot 1.6s linear infinite",
+          }}
+        />
+      )}
+      <style>{`@keyframes flow-dot { 0% { left: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { left: 100%; opacity: 0; } }`}</style>
+    </div>
+  );
+}
+
+function Field({ icon, label, value, mono, accent, warn }: { icon?: React.ReactNode; label: string; value: string; mono?: boolean; accent?: boolean; warn?: boolean }) {
+  return (
+    <div>
+      <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+        {icon}{label}
+      </div>
+      <div className={`mt-0.5 font-medium ${mono ? "mono text-sm" : "text-sm"} ${accent ? "text-primary" : ""} ${warn ? "text-status-warning" : ""}`}>{value}</div>
+    </div>
+  );
+}
+
+/* ─────────────────────────  Machine drill-in: timeline + parameters  ───────────────────────── */
+
+function MachineDrill({ machineId, bpr, onBack }: { machineId: string; bpr: BPRView; onBack: () => void }) {
   const m = machineById(machineId);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => { const t = setTimeout(() => setLoading(false), 400); return () => clearTimeout(t); }, [machineId]);
+
   if (!m) return null;
-  const events = [
-    { t: "06:00", type: "Start", desc: "Operator login · setpoints loaded", tone: "bg-status-running" },
-    { t: "06:42", type: "Param", desc: "Temp 92°C · within spec", tone: "bg-status-running" },
-    { t: "07:15", type: "Alert", desc: "Vibration high — auto-cleared in 3 min", tone: "bg-status-warning" },
-    { t: "08:30", type: "Reject", desc: "Check weigher reject 0.4%", tone: "bg-status-warning" },
-    { t: "09:10", type: "Stop",  desc: "Planned changeover handover", tone: "bg-status-changeover" },
-    { t: "09:35", type: "Start", desc: "New SKU run begins", tone: "bg-status-running" },
-  ];
+  const line = lineById(m.lineId);
+
   return (
     <div className="p-6 space-y-4">
-      <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="size-4 mr-1" /> Back to BPR</Button>
+      <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2"><ArrowLeft className="size-4 mr-1" /> Back to BPR</Button>
+
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
-          <div className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Machine Timeline · {bprId}</div>
+          <div className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Machine Timeline · {bpr.batchNo}</div>
           <h1 className="text-2xl font-semibold tracking-tight mt-1">{m.name}</h1>
-          <p className="text-sm text-muted-foreground mt-1">{lineById(m.lineId)?.name} · {m.type} {m.ccp ? "· CCP" : ""}</p>
+          <p className="text-sm text-muted-foreground mt-1">{line?.name} · {m.type} {m.ccp && <Badge variant="outline" className="bg-accent/10 text-accent border-accent/30 text-[10px] ml-1">CCP</Badge>}</p>
         </div>
         <StatusPill status={m.status} />
       </div>
@@ -229,40 +376,18 @@ function MachineTimeline({ machineId, bprId, onBack }: { machineId: string; bprI
         <KPI label="Quality" value={`${(m.quality * 100).toFixed(1)}%`} />
       </div>
 
-      {m.parameters.length > 0 && (
-        <Card className="bg-surface">
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Live Parameters</CardTitle></CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              {m.parameters.map((p, i) => (
-                <div key={i} className={`rounded-md border p-3 ${p.ok ? "border-border bg-card" : "border-status-down/40 bg-status-down/5"}`}>
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{p.name}</div>
-                  <div className={`num text-2xl font-semibold mt-1 ${p.ok ? "" : "text-status-down"}`}>{p.value}<span className="text-xs text-muted-foreground ml-1">{p.unit}</span></div>
-                  <div className="text-[11px] text-muted-foreground">spec: {p.spec}</div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card className="bg-surface">
-        <CardHeader className="pb-2"><CardTitle className="text-sm">Event Timeline</CardTitle></CardHeader>
-        <CardContent>
-          <ol className="relative border-l border-border ml-3 space-y-4 pt-2">
-            {events.map((e, i) => (
-              <li key={i} className="ml-4">
-                <span className={`absolute -left-1.5 size-3 rounded-full ${e.tone} ring-4 ring-background`} />
-                <div className="flex items-baseline gap-3">
-                  <span className="mono text-xs text-muted-foreground w-12">{e.t}</span>
-                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground">{e.type}</span>
-                </div>
-                <div className="mt-0.5 text-sm">{e.desc}</div>
-              </li>
-            ))}
-          </ol>
-        </CardContent>
-      </Card>
+      <Tabs defaultValue="timeline">
+        <TabsList>
+          <TabsTrigger value="timeline">Event Timeline</TabsTrigger>
+          <TabsTrigger value="params">Process Parameters</TabsTrigger>
+        </TabsList>
+        <TabsContent value="timeline" className="mt-4">
+          {loading ? <TimelineSkeleton /> : <EventTimeline machine={m} bpr={bpr} />}
+        </TabsContent>
+        <TabsContent value="params" className="mt-4">
+          {loading ? <ParamsSkeleton /> : <ProcessParameters machine={m} bpr={bpr} />}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
@@ -271,7 +396,320 @@ function KPI({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-md border border-border bg-surface p-4">
       <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className="num text-2xl font-semibold mt-1 text-primary">{value}</div>
+      <div className="num text-2xl font-semibold mt-1 text-primary mono">{value}</div>
+    </div>
+  );
+}
+
+/* ─────  Event timeline (Gantt-like + event list)  ───── */
+
+function EventTimeline({ machine, bpr }: { machine: NonNullable<ReturnType<typeof machineById>>; bpr: BPRView }) {
+  const startMs = +new Date(bpr.startTime);
+  const endMs = bpr.endTime ? +new Date(bpr.endTime) : Date.now();
+  const span = Math.max(endMs - startMs, 60 * 60_000);
+
+  // Synthetic deterministic events based on machine id
+  const seed = machine.id.charCodeAt(1) || 5;
+  const events = useMemo(() => {
+    const evs: { t: number; dur: number; type: "production" | "downtime" | "changeover" | "alert"; label: string }[] = [];
+    let cursor = 0;
+    let i = 0;
+    while (cursor < span) {
+      const isDown = (i + seed) % 4 === 0;
+      const dur = (isDown ? 8 + (i * 3) % 18 : 35 + (i * 7) % 60) * 60_000;
+      const clamped = Math.min(dur, span - cursor);
+      if (isDown) {
+        const t = (i + seed) % 3;
+        evs.push({
+          t: cursor, dur: clamped,
+          type: t === 0 ? "downtime" : t === 1 ? "changeover" : "alert",
+          label: t === 0 ? "Mechanical stop" : t === 1 ? "SKU changeover" : "Param drift alert",
+        });
+      } else {
+        evs.push({ t: cursor, dur: clamped, type: "production", label: `Production · batch ${bpr.batchNo}` });
+      }
+      cursor += clamped;
+      i++;
+    }
+    return evs;
+  }, [machine.id, span, bpr.batchNo, seed]);
+
+  const colorFor = (t: string) =>
+    t === "production" ? "var(--status-running)"
+      : t === "downtime" ? "var(--status-down)"
+      : t === "changeover" ? "var(--status-changeover)"
+      : "var(--status-warning)";
+
+  return (
+    <div className="space-y-4">
+      {/* Gantt strip */}
+      <Card className="bg-surface">
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Machine Timeline (Gantt)</CardTitle></CardHeader>
+        <CardContent>
+          <div className="space-y-2">
+            <div className="relative h-10 bg-muted/30 rounded-md overflow-hidden border border-border">
+              {events.map((e, i) => (
+                <div
+                  key={i}
+                  title={`${e.label} · ${fmtTime(new Date(startMs + e.t).toISOString())} → ${fmtTime(new Date(startMs + e.t + e.dur).toISOString())}`}
+                  className="absolute top-0 h-full hover:brightness-125 transition-all cursor-pointer"
+                  style={{
+                    left: `${(e.t / span) * 100}%`,
+                    width: `${(e.dur / span) * 100}%`,
+                    background: colorFor(e.type),
+                    opacity: 0.85,
+                  }}
+                />
+              ))}
+            </div>
+            <div className="flex items-center justify-between text-[10px] text-muted-foreground mono">
+              <span>{fmtDate(new Date(startMs).toISOString())} {fmtTime(new Date(startMs).toISOString())}</span>
+              <span>{fmtDate(new Date(endMs).toISOString())} {fmtTime(new Date(endMs).toISOString())}</span>
+            </div>
+            <div className="flex items-center gap-3 text-[10px] text-muted-foreground pt-1">
+              <Legend color="var(--status-running)" label="Production" />
+              <Legend color="var(--status-down)" label="Downtime" />
+              <Legend color="var(--status-changeover)" label="Changeover" />
+              <Legend color="var(--status-warning)" label="Alert" />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Event list */}
+      <Card className="bg-surface">
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Event Log</CardTitle></CardHeader>
+        <CardContent>
+          <ol className="relative border-l border-border ml-3 space-y-3 pt-1">
+            {events.map((e, i) => {
+              const tone = colorFor(e.type);
+              const startStr = fmtTime(new Date(startMs + e.t).toISOString());
+              const endStr = fmtTime(new Date(startMs + e.t + e.dur).toISOString());
+              return (
+                <li key={i} className="ml-4">
+                  <span className="absolute -left-1.5 size-3 rounded-full ring-4 ring-background" style={{ background: tone }} />
+                  <div className="flex items-baseline gap-3 flex-wrap">
+                    <span className="mono text-xs text-muted-foreground">{startStr} → {endStr}</span>
+                    <span className="text-[10px] uppercase tracking-wider" style={{ color: tone }}>{e.type}</span>
+                    <span className="mono text-[10px] text-muted-foreground">{Math.round(e.dur / 60_000)}m</span>
+                  </div>
+                  <div className="mt-0.5 text-sm">{e.label}</div>
+                </li>
+              );
+            })}
+          </ol>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function Legend({ color, label }: { color: string; label: string }) {
+  return <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ background: color }} />{label}</span>;
+}
+
+function TimelineSkeleton() {
+  return (
+    <div className="space-y-4">
+      <Card className="bg-surface"><CardContent className="py-5 space-y-2">
+        <Skeleton className="h-3 w-40" />
+        <Skeleton className="h-10 w-full" />
+      </CardContent></Card>
+      <Card className="bg-surface"><CardContent className="py-5 space-y-3">
+        {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-8 w-full" />)}
+      </CardContent></Card>
+    </div>
+  );
+}
+
+/* ─────  Process parameters: setpoint vs actual + deviation  ───── */
+
+function ProcessParameters({ machine, bpr }: { machine: NonNullable<ReturnType<typeof machineById>>; bpr: BPRView }) {
+  const params = machine.parameters.length ? machine.parameters : [
+    { name: "Speed", value: "85", unit: "/min", spec: "80-95", ok: true },
+    { name: "Temperature", value: "62", unit: "°C", spec: "55-65", ok: true },
+    { name: "Pressure", value: "4.2", unit: "bar", spec: "4-5", ok: true },
+  ];
+  const startMs = +new Date(bpr.startTime);
+  const endMs = bpr.endTime ? +new Date(bpr.endTime) : Date.now();
+  const N = 60;
+
+  const computed = params.map((p, idx) => {
+    const baseStr = String(p.value).replace(/[^\d.\-]/g, "");
+    const actual = parseFloat(baseStr) || 50;
+    // Parse spec for setpoint center
+    const specNums = (p.spec.match(/-?\d+\.?\d*/g) || []).map(Number);
+    let setMin = actual * 0.95, setMax = actual * 1.05;
+    if (specNums.length >= 2) { setMin = specNums[0]; setMax = specNums[1]; }
+    else if (specNums.length === 1) { setMin = specNums[0] * 0.95; setMax = specNums[0] * 1.05; }
+    const setpoint = (setMin + setMax) / 2;
+    const wobble = Math.max((setMax - setMin) * 0.4, actual * 0.04);
+    const drift = p.ok ? 0 : actual * 0.1;
+    const series = Array.from({ length: N }, (_, i) => {
+      const t = i / (N - 1);
+      return +(actual + Math.sin(i * 0.5 + idx) * wobble * 0.6 + Math.cos(i * 0.22) * wobble * 0.3 - drift * t).toFixed(2);
+    });
+    const avg = series.reduce((a, b) => a + b, 0) / series.length;
+    const dev = ((avg - setpoint) / setpoint) * 100;
+    const outOfSpecCount = series.filter((v) => v < setMin || v > setMax).length;
+    return { p, idx, series, setpoint, setMin, setMax, avg, dev, outOfSpecCount };
+  });
+
+  const summary = {
+    total: computed.length,
+    drifting: computed.filter((c) => !c.p.ok).length,
+    outOfSpec: computed.reduce((s, c) => s + c.outOfSpecCount, 0),
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Summary banner */}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="rounded-md border border-border bg-surface p-3">
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Parameters monitored</div>
+          <div className="mono text-xl font-semibold mt-1">{summary.total}</div>
+        </div>
+        <div className="rounded-md border border-border bg-surface p-3">
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Drifting</div>
+          <div className={`mono text-xl font-semibold mt-1 ${summary.drifting ? "text-status-warning" : "text-status-running"}`}>{summary.drifting}</div>
+        </div>
+        <div className="rounded-md border border-border bg-surface p-3">
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Out-of-spec samples</div>
+          <div className={`mono text-xl font-semibold mt-1 ${summary.outOfSpec ? "text-status-warning" : "text-status-running"}`}>{summary.outOfSpec}</div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {computed.map(({ p, series, setpoint, setMin, setMax, avg, dev, outOfSpecCount }) => (
+          <Card key={p.name} className="bg-surface">
+            <CardHeader className="pb-2">
+              <div className="flex items-start justify-between">
+                <div>
+                  <CardTitle className="text-sm">{p.name}</CardTitle>
+                  <div className="text-[10px] text-muted-foreground mono mt-0.5">setpoint {setpoint.toFixed(1)}{p.unit} · spec {p.spec} {p.unit}</div>
+                </div>
+                <div className="text-right">
+                  <div className={`mono text-lg font-semibold tabular-nums ${p.ok ? "text-status-running" : "text-status-warning"}`}>{avg.toFixed(2)}{p.unit}</div>
+                  <div className={`text-[10px] mono ${Math.abs(dev) < 3 ? "text-muted-foreground" : "text-status-warning"}`}>
+                    {dev >= 0 ? "+" : ""}{dev.toFixed(2)}% dev
+                  </div>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <ParamChart series={series} setpoint={setpoint} setMin={setMin} setMax={setMax} ok={p.ok} unit={p.unit} startMs={startMs} endMs={endMs} />
+              <div className="mt-3 grid grid-cols-3 gap-2 text-[10px]">
+                <Mini label="Actual avg" value={`${avg.toFixed(2)}${p.unit}`} />
+                <Mini label="Setpoint" value={`${setpoint.toFixed(2)}${p.unit}`} />
+                <Mini label="Out of spec" value={`${outOfSpecCount}/${series.length}`} warn={outOfSpecCount > 0} />
+              </div>
+              {!p.ok && (
+                <div className="mt-3 flex items-start gap-2 rounded-md border border-status-warning/40 bg-status-warning/10 p-2.5">
+                  <AlertTriangle className="size-3.5 text-status-warning shrink-0 mt-0.5" />
+                  <div className="text-[11px]">
+                    <span className="font-medium text-status-warning">Drift detected.</span>
+                    <span className="text-muted-foreground ml-1">Investigate sensor calibration and upstream feed conditions.</span>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Mini({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
+  return (
+    <div className="rounded border border-border bg-background px-2 py-1.5">
+      <div className="text-muted-foreground uppercase tracking-wider text-[9px]">{label}</div>
+      <div className={`mono mt-0.5 ${warn ? "text-status-warning" : ""}`}>{value}</div>
+    </div>
+  );
+}
+
+function ParamChart({ series, setpoint, setMin, setMax, ok, unit, startMs, endMs }: {
+  series: number[]; setpoint: number; setMin: number; setMax: number; ok: boolean; unit: string; startMs: number; endMs: number;
+}) {
+  const W = 600, H = 160, P = 28;
+  const all = [...series, setMin, setMax, setpoint];
+  const min = Math.min(...all), max = Math.max(...all);
+  const range = Math.max(max - min, 0.0001);
+  const pad = range * 0.15;
+  const yMin = min - pad, yMax = max + pad;
+  const yRange = yMax - yMin;
+  const x = (i: number) => P + (i / (series.length - 1)) * (W - P * 2);
+  const y = (v: number) => P + (1 - (v - yMin) / yRange) * (H - P * 2);
+  const linePath = series.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const areaPath = `${linePath} L${x(series.length - 1).toFixed(1)},${H - P} L${x(0).toFixed(1)},${H - P} Z`;
+  const stroke = ok ? "var(--status-running)" : "var(--status-warning)";
+  const ticks = 4;
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-36">
+      {/* grid */}
+      {Array.from({ length: ticks + 1 }).map((_, i) => {
+        const yy = P + (i / ticks) * (H - P * 2);
+        const v = yMax - (i / ticks) * yRange;
+        return (
+          <g key={i}>
+            <line x1={P} x2={W - P} y1={yy} y2={yy} stroke="currentColor" strokeOpacity="0.08" />
+            <text x={P - 4} y={yy + 3} textAnchor="end" className="fill-muted-foreground" style={{ fontSize: 9 }}>
+              {v.toFixed(v < 10 ? 1 : 0)}
+            </text>
+          </g>
+        );
+      })}
+
+      {/* spec band */}
+      <rect
+        x={P} y={y(setMax)} width={W - P * 2} height={Math.max(y(setMin) - y(setMax), 0)}
+        fill="var(--primary)" fillOpacity="0.08" stroke="var(--primary)" strokeOpacity="0.25" strokeDasharray="2 3"
+      />
+      {/* setpoint line */}
+      <line x1={P} x2={W - P} y1={y(setpoint)} y2={y(setpoint)} stroke="var(--primary)" strokeOpacity="0.6" strokeDasharray="4 4" />
+      <text x={W - P - 2} y={y(setpoint) - 3} textAnchor="end" className="fill-primary" style={{ fontSize: 9 }}>setpoint</text>
+
+      {/* x labels */}
+      {[0, 0.5, 1].map((t, i) => {
+        const xx = P + t * (W - P * 2);
+        return (
+          <text key={i} x={xx} y={H - 6} textAnchor="middle" className="fill-muted-foreground" style={{ fontSize: 9 }}>
+            {fmtTime(new Date(startMs + t * (endMs - startMs)).toISOString())}
+          </text>
+        );
+      })}
+
+      {/* actual */}
+      <defs>
+        <linearGradient id={`pg-${ok ? "ok" : "warn"}`} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor={stroke} stopOpacity="0.35" />
+          <stop offset="100%" stopColor={stroke} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={areaPath} fill={`url(#pg-${ok ? "ok" : "warn"})`} />
+      <path d={linePath} fill="none" stroke={stroke} strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={x(series.length - 1)} cy={y(series[series.length - 1])} r="3" fill={stroke} />
+    </svg>
+  );
+}
+
+function ParamsSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-3">
+        {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-16 rounded-md" />)}
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="rounded-md border border-border bg-surface p-4 space-y-3">
+            <div className="flex justify-between"><Skeleton className="h-3 w-24" /><Skeleton className="h-3 w-16" /></div>
+            <Skeleton className="h-36 w-full" />
+            <div className="grid grid-cols-3 gap-2"><Skeleton className="h-8" /><Skeleton className="h-8" /><Skeleton className="h-8" /></div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
