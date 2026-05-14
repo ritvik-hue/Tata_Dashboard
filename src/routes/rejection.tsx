@@ -459,7 +459,7 @@ function LineChart({ series, min, max, ok, unit, startMs, endMs }: { series: num
   const y = (v: number) => P + (1 - (v - yMin) / yRange) * (H - P * 2);
   const line = series.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   const area = `${line} L${x(series.length - 1).toFixed(1)},${H - P} L${x(0).toFixed(1)},${H - P} Z`;
-  const stroke = ok ? "hsl(var(--status-running, 142 76% 45%))" : "hsl(var(--status-warning, 38 92% 50%))";
+  const stroke = ok ? "var(--status-running)" : "var(--status-warning)";
   const ticks = 4;
   const fmtAxisTime = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" });
 
