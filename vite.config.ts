@@ -7,6 +7,18 @@
 // to `dist/` (index.html + assets) that any static host can serve.
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import path from "node:path";
+import { File as BufferFile, Blob as BufferBlob } from "node:buffer";
+
+// Polyfill globals that undici expects but Node 18 doesn't expose globally.
+// `cheerio` (via @tanstack/start-plugin-core) and miniflare both pull in undici,
+// whose top-level require fails on Node 18 with `ReferenceError: File is not defined`.
+// node:buffer ships File since 18.13+, so we hoist it onto globalThis here.
+if (typeof (globalThis as { File?: unknown }).File === "undefined") {
+  (globalThis as { File: unknown }).File = BufferFile;
+}
+if (typeof (globalThis as { Blob?: unknown }).Blob === "undefined") {
+  (globalThis as { Blob: unknown }).Blob = BufferBlob;
+}
 
 const ALLOWED_HOSTS = ["app-760cf1fd.iocompute.ai", "fmcg-poc.iocompute.ai"];
 

@@ -6,6 +6,9 @@
   "engines": {
     "node": ">=20.19"
   },
+  "overrides": {
+    "unplugin": "^2.3.11"
+  },
   "scripts": {
     "dev": "vite dev",
     "build": "vite build && npm run postbuild:flatten",
