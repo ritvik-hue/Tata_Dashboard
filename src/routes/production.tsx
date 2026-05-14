@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
+import { AnalysisTab } from "@/components/ProductionAnalysis";
 import { cn } from "@/lib/utils";
 import {
   PROD_LINES, oeeTrend, productionVsPlan, hoursAnalysis, downtimePareto,
@@ -322,280 +323,7 @@ function Sparkline({ data, className, tick = 0 }: { data: number[]; className?: 
   );
 }
 
-/* ═══════════════════ TAB 2 — ANALYSIS ═══════════════════ */
-
-function AnalysisTab() {
-  const [plant, setPlant] = useState("all");
-  const [line, setLine] = useState("all");
-  const [machine, setMachine] = useState("all");
-  const [range, setRange] = useState("7");
-  const [periodicity, setPeriodicity] = useState("daily");
-  const [drawer, setDrawer] = useState<{ open: boolean; title: string; rows: { time: string; machine: string; duration: string; reason: string; loggedBy: string }[] }>({ open: false, title: "", rows: [] });
-
-  const days = Number(range);
-  const trend = useMemo(() => oeeTrend(days), [days]);
-  const pvp = useMemo(() => productionVsPlan(days), [days]);
-  const ha = useMemo(() => hoursAnalysis(days), [days]);
-
-  const lineOptions = useMemo(() => PROD_LINES.filter((l) => plant === "all" || l.plant.toLowerCase().startsWith(plant)), [plant]);
-  const machineOptions = useMemo(() => {
-    const ls = lineOptions.filter((l) => line === "all" || l.id === line);
-    return ls.flatMap((l) => l.machines.map((m) => ({ id: m.id, name: `${l.name} · ${m.name}` })));
-  }, [lineOptions, line]);
-
-  const breadcrumb = [
-    plant === "all" ? "All Plants" : PROD_LINES.find((l) => l.plant.toLowerCase().startsWith(plant))?.plant,
-    line === "all" ? "All Lines" : PROD_LINES.find((l) => l.id === line)?.name,
-    machine === "all" ? "All Machines" : machineOptions.find((m) => m.id === machine)?.name,
-    `last ${range} days · ${periodicity}`,
-  ].filter(Boolean).join(" › ");
-
-  const openDowntimeDrawer = (reason: string) => {
-    setDrawer({
-      open: true, title: `Downtime · ${reason}`,
-      rows: Array.from({ length: 6 }, (_, i) => ({
-        time: `D-${i} 08:${20 + i * 7}`,
-        machine: PROD_LINES[i % 5].machines[0].name,
-        duration: `${15 + i * 6} min`,
-        reason: `${reason} — operator note ${i + 1}`,
-        loggedBy: ["R. Kumar", "S. Patil", "A. Singh"][i % 3],
-      })),
-    });
-  };
-
-  return (
-    <div className="space-y-4">
-      {/* Filter bar */}
-      <div className="sticky top-0 z-10 bg-background/95 backdrop-blur -mx-6 px-6 py-2 border-b border-border space-y-2">
-        <div className="flex flex-wrap gap-2 items-center">
-          <FilterSelect value={plant} onChange={setPlant} label="Plant" options={[
-            { v: "all", l: "All Plants" }, { v: "pune", l: "Pune" }, { v: "indore", l: "Indore" },
-            { v: "nashik", l: "Nashik" }, { v: "mumbai", l: "Mumbai" }, { v: "bangalore", l: "Bangalore" },
-          ]} />
-          <FilterSelect value={line} onChange={setLine} label="Line" options={[{ v: "all", l: "All Lines" }, ...lineOptions.map((l) => ({ v: l.id, l: l.name }))]} />
-          <FilterSelect value={machine} onChange={setMachine} label="Machine" options={[{ v: "all", l: "All Machines" }, ...machineOptions.map((m) => ({ v: m.id, l: m.name }))]} />
-          <FilterSelect value={range} onChange={setRange} label="Range" options={[
-            { v: "1", l: "Today" }, { v: "2", l: "Yesterday" }, { v: "7", l: "7 days" }, { v: "30", l: "30 days" },
-          ]} />
-          <FilterSelect value={periodicity} onChange={setPeriodicity} label="Periodicity" options={[
-            { v: "hourly", l: "Hourly" }, { v: "daily", l: "Daily" }, { v: "weekly", l: "Weekly" }, { v: "monthly", l: "Monthly" },
-          ]} />
-        </div>
-        <div className="text-[11px] text-muted-foreground tracking-wider">{breadcrumb}</div>
-      </div>
-
-      {/* KPI strip */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        {[
-          { l: "OEE", v: "78.4%", d: "+2.1%", color: "text-primary" },
-          { l: "Availability", v: "86.2%", d: "+0.8%", color: "text-status-running" },
-          { l: "Performance", v: "91.0%", d: "-0.4%", color: "text-accent" },
-          { l: "Quality", v: "97.8%", d: "+0.2%", color: "text-chart-3" },
-          { l: "MTBF", v: "4.8 h", d: "+0.5 h", color: "text-chart-1" },
-          { l: "MTTR", v: "22 min", d: "-3 min", color: "text-chart-4" },
-        ].map((k) => (
-          <div key={k.l} className="rounded-lg border border-border bg-card p-4">
-            <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">{k.l}</div>
-            <div className={cn("num text-2xl font-semibold mt-1", k.color)}>{k.v}</div>
-            <div className="text-[10px] text-muted-foreground mt-1">vs prev <span className="num">{k.d}</span></div>
-          </div>
-        ))}
-      </div>
-
-      {/* OEE Trend */}
-      <Card className="bg-surface">
-        <CardHeader className="pb-2"><CardTitle className="text-sm">OEE / A / P / Q Trend</CardTitle></CardHeader>
-        <CardContent>
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={trend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                <YAxis domain={[0.5, 1]} tickFormatter={(v) => `${Math.round(v * 100)}%`} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }} formatter={(v: number) => `${(v * 100).toFixed(1)}%`} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Area type="monotone" dataKey="A" stroke="var(--status-running)" fill="var(--status-running)" fillOpacity={0.15} />
-                <Area type="monotone" dataKey="P" stroke="var(--accent)" fill="var(--accent)" fillOpacity={0.15} />
-                <Area type="monotone" dataKey="Q" stroke="var(--chart-3)" fill="var(--chart-3)" fillOpacity={0.15} />
-                <Line type="monotone" dataKey="OEE" stroke="var(--primary)" strokeWidth={2.5} dot={false} />
-                <ReferenceLine y={0.75} stroke="var(--accent)" strokeDasharray="4 4" label={{ value: "Target 75%", fontSize: 10, fill: "var(--muted-foreground)" }} />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Two charts */}
-      <div className="grid lg:grid-cols-2 gap-3">
-        <Card className="bg-surface">
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Production vs Plan</CardTitle></CardHeader>
-          <CardContent>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={pvp}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                  <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="Good" stackId="a" fill="var(--status-running)" />
-                  <Bar dataKey="Rejected" stackId="a" fill="var(--status-down)" />
-                  <Bar dataKey="Shortfall" stackId="a" fill="var(--muted)" />
-                  <Line type="monotone" dataKey="Plan" stroke="var(--primary)" strokeWidth={2} dot={false} />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-surface">
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Hours Analysis</CardTitle></CardHeader>
-          <CardContent>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={ha}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                  <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }} formatter={(v: number) => `${v} min`} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="Run" stackId="b" fill="var(--status-running)" />
-                  <Bar dataKey="PlannedDT" stackId="b" fill="var(--status-warning)" />
-                  <Bar dataKey="UnplannedDT" stackId="b" fill="var(--status-down)" />
-                  <Bar dataKey="Changeover" stackId="b" fill="var(--status-changeover)" />
-                  <Bar dataKey="Idle" stackId="b" fill="var(--muted)" />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Downtime Pareto */}
-      <Card className="bg-surface">
-        <CardHeader className="pb-2"><CardTitle className="text-sm">Downtime Pareto</CardTitle></CardHeader>
-        <CardContent>
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={(() => {
-                const sorted = [...downtimePareto].sort((a, b) => b.total - a.total);
-                const total = sorted.reduce((s, r) => s + r.total, 0);
-                let cum = 0;
-                return sorted.map((r) => { cum += r.total; return { ...r, cumPct: +(cum / total * 100).toFixed(1) }; });
-              })()} onClick={(e: { activeLabel?: string }) => e?.activeLabel && openDowntimeDrawer(e.activeLabel)}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="reason" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} angle={-15} textAnchor="end" height={70} />
-                <YAxis yAxisId="left" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} label={{ value: "min", angle: -90, position: "insideLeft", fontSize: 10, fill: "var(--muted-foreground)" }} />
-                <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} tickFormatter={(v) => `${v}%`} />
-                <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar yAxisId="left" dataKey="planned" stackId="x" fill="var(--status-warning)" name="Planned" cursor="pointer" />
-                <Bar yAxisId="left" dataKey="unplanned" stackId="x" fill="var(--status-down)" name="Unplanned" cursor="pointer" />
-                <Line yAxisId="right" type="monotone" dataKey="cumPct" stroke="var(--accent)" strokeWidth={2} dot={{ r: 3 }} name="Cumulative %" />
-                <ReferenceLine yAxisId="right" y={80} stroke="var(--accent)" strokeDasharray="4 4" />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="text-[10px] text-muted-foreground mt-2">Click a bar to see all events in that category.</div>
-        </CardContent>
-      </Card>
-
-      {/* Rejection Pareto */}
-      <Card className="bg-surface">
-        <CardHeader className="pb-2"><CardTitle className="text-sm">Rejection Pareto</CardTitle></CardHeader>
-        <CardContent>
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={(() => {
-                const total = rejectionPareto.reduce((s, r) => s + r.qty, 0);
-                let cum = 0;
-                return rejectionPareto.map((r) => { cum += r.qty; return { ...r, cumPct: +(cum / total * 100).toFixed(1) }; });
-              })()} onClick={(e: { activeLabel?: string }) => e?.activeLabel && setDrawer({
-                open: true, title: `Rejection · ${e.activeLabel}`,
-                rows: Array.from({ length: 5 }, (_, i) => ({
-                  time: `D-${i} 10:${10 + i * 8}`, machine: "Check Weigher",
-                  duration: `${4 + i * 2} units`,
-                  reason: e.activeLabel ?? "", loggedBy: "R. Kumar",
-                })),
-              })}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="reason" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} angle={-15} textAnchor="end" height={70} />
-                <YAxis yAxisId="left" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} tickFormatter={(v) => `${v}%`} />
-                <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }} />
-                <Bar yAxisId="left" dataKey="qty" fill="var(--status-down)" name="Units" cursor="pointer" />
-                <Line yAxisId="right" type="monotone" dataKey="cumPct" stroke="var(--accent)" strokeWidth={2} dot={{ r: 3 }} name="Cumulative %" />
-                <ReferenceLine yAxisId="right" y={80} stroke="var(--accent)" strokeDasharray="4 4" />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Comparison grid */}
-      <Card className="bg-surface">
-        <CardHeader className="pb-2"><CardTitle className="text-sm">Plant Comparison</CardTitle></CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground">
-                {["Plant", "OEE", "A", "P", "Q", "MTBF", "Output"].map((h) => <th key={h} className="py-2 px-3">{h}</th>)}
-              </tr></thead>
-              <tbody>
-                {plantCompare.map((p) => (
-                  <tr key={p.name} className="border-t border-border">
-                    <td className="py-2 px-3 font-medium">{p.name}</td>
-                    {[p.oee, p.a, p.p, p.q].map((v, i) => (
-                      <td key={i} className="py-2 px-3"><HeatCell value={v} /></td>
-                    ))}
-                    <td className="py-2 px-3 num">{p.mtbf} h</td>
-                    <td className="py-2 px-3 num">{p.output.toLocaleString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Drawer */}
-      <Sheet open={drawer.open} onOpenChange={(o) => setDrawer((d) => ({ ...d, open: o }))}>
-        <SheetContent className="w-[480px] sm:max-w-[520px]">
-          <SheetHeader><SheetTitle>{drawer.title}</SheetTitle></SheetHeader>
-          <div className="mt-4 space-y-2">
-            {drawer.rows.map((r, i) => (
-              <div key={i} className="rounded-md border border-border bg-card p-3 text-xs">
-                <div className="flex items-center justify-between"><span className="num text-muted-foreground">{r.time}</span><span className="num text-foreground">{r.duration}</span></div>
-                <div className="font-medium mt-1">{r.machine}</div>
-                <div className="text-muted-foreground mt-0.5">{r.reason}</div>
-                <div className="text-[10px] text-muted-foreground mt-1">Logged by {r.loggedBy}</div>
-              </div>
-            ))}
-          </div>
-        </SheetContent>
-      </Sheet>
-    </div>
-  );
-}
-
-function FilterSelect({ value, onChange, label, options }: { value: string; onChange: (v: string) => void; label: string; options: { v: string; l: string }[] }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-[9px] uppercase tracking-wider text-muted-foreground">{label}</span>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger className="h-8 w-44 text-xs"><SelectValue /></SelectTrigger>
-        <SelectContent>{options.map((o) => <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>)}</SelectContent>
-      </Select>
-    </div>
-  );
-}
-
-function HeatCell({ value }: { value: number }) {
-  const color = value >= 0.8 ? "bg-status-running/20 text-status-running" :
-                value >= 0.65 ? "bg-status-warning/20 text-status-warning" :
-                "bg-status-down/20 text-status-down";
-  return <span className={cn("inline-block px-2 py-0.5 rounded num text-xs font-medium", color)}>{pct(value)}</span>;
-}
+/* ═══════════════════ TAB 2 — ANALYSIS (see ProductionAnalysis.tsx) ═══════════════════ */
 
 /* ═══════════════════ TAB 3 — RECOMMENDATIONS ═══════════════════ */
 
@@ -798,5 +526,17 @@ function RecommendationCard({ rec, state, onAction }: { rec: Recommendation; sta
         </div>
       </div>
     </Card>
+  );
+}
+
+function FilterSelect({ value, onChange, label, options }: { value: string; onChange: (v: string) => void; label: string; options: { v: string; l: string }[] }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-[9px] uppercase tracking-wider text-muted-foreground">{label}</span>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger className="h-8 w-44 text-xs"><SelectValue /></SelectTrigger>
+        <SelectContent>{options.map((o) => <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>)}</SelectContent>
+      </Select>
+    </div>
   );
 }
