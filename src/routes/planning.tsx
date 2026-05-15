@@ -14,9 +14,14 @@ import type { PlanItem, BPR, BPRStep } from "@/lib/mock-data";
 import { Calendar, Clock, Factory, Plus, ChevronRight, CircleCheck, CircleAlert, PlayCircle, XCircle, CheckCircle2, Hourglass, Hash, Boxes, Target, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
+import { AIRecommendations } from "@/components/AIRecommendations";
+import { z } from "zod";
+
+const planningSearch = z.object({ plant: z.string().optional(), line: z.string().optional() });
 
 export const Route = createFileRoute("/planning")({
   head: () => ({ meta: [{ title: "Production Planning — FMCG MES" }] }),
+  validateSearch: planningSearch,
   component: PlanningPage,
 });
 
@@ -49,8 +54,13 @@ function fmtMonth(d: Date)     { return d.toLocaleDateString(undefined, { month:
 function PlanningPage() {
   const loading = useInitialLoad(500);
 
-  const [plantId, setPlantId] = useState(PLANTS[0].id);
-  const [lineId, setLineId] = useState<string>("all");
+  const search = Route.useSearch();
+  const [plantId, setPlantId] = useState(
+    search.plant && PLANTS.some((p) => p.id === search.plant) ? search.plant : PLANTS[0].id,
+  );
+  const [lineId, setLineId] = useState<string>(
+    search.line && LINES.some((l) => l.id === search.line && l.plantId === plantId) ? search.line : "all",
+  );
   const [month, setMonth] = useState<Date>(startOfMonth(new Date()));
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -149,6 +159,13 @@ function PlanningPage() {
           );
         })}
       </div>
+
+      {/* AI Recommendations — only when a specific line is picked */}
+      <AIRecommendations
+        kind="planning"
+        plantId={plantId}
+        lineId={lineId !== "all" ? lineId : undefined}
+      />
 
       {/* Kanban */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">

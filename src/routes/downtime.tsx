@@ -11,11 +11,20 @@ import {
   lineById, machineById, plantById, type DowntimeEvent,
 } from "@/lib/mock-data";
 import { DowntimeReasonModal } from "@/components/DowntimeReasonModal";
+import { AIRecommendations } from "@/components/AIRecommendations";
 import { AlertTriangle, Pencil, ChevronRight, Activity } from "lucide-react";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
+import { z } from "zod";
+
+const downtimeSearch = z.object({
+  plant: z.string().optional(),
+  line: z.string().optional(),
+  machine: z.string().optional(),
+});
 
 export const Route = createFileRoute("/downtime")({
   head: () => ({ meta: [{ title: "Downtime Logger — FMCG MES" }] }),
+  validateSearch: downtimeSearch,
   component: DowntimePage,
 });
 
@@ -43,9 +52,25 @@ function DowntimePage() {
   const loading = useInitialLoad(500);
   const [active, setActive] = useState<DowntimeEvent | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [plant, setPlant] = useState<string>("all");
-  const [line, setLine] = useState<string>("all");
-  const [machine, setMachine] = useState<string>("all");
+  const search = Route.useSearch();
+  const initialPlant = search.plant && PLANTS.some((p) => p.id === search.plant) ? search.plant : "all";
+  const initialLine = (() => {
+    if (!search.line) return "all";
+    const l = LINES.find((x) => x.id === search.line);
+    if (!l) return "all";
+    if (initialPlant !== "all" && l.plantId !== initialPlant) return "all";
+    return search.line;
+  })();
+  const initialMachine = (() => {
+    if (!search.machine) return "all";
+    const m = MACHINES.find((mc) => mc.id === search.machine);
+    if (!m) return "all";
+    if (initialLine !== "all" && m.lineId !== initialLine) return "all";
+    return search.machine;
+  })();
+  const [plant, setPlant] = useState<string>(initialPlant);
+  const [line, setLine] = useState<string>(initialLine);
+  const [machine, setMachine] = useState<string>(initialMachine);
 
   const linesForPlant = useMemo(
     () => (plant === "all" ? LINES : LINES.filter((l) => l.plantId === plant)),
@@ -151,6 +176,14 @@ function DowntimePage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* AI Recommendations — context-aware */}
+      <AIRecommendations
+        kind="downtime"
+        plantId={plant !== "all" ? plant : undefined}
+        lineId={line !== "all" ? line : undefined}
+        machineId={machine !== "all" ? machine : undefined}
+      />
 
       {/* Events Timeline Table */}
       <Card className="bg-surface">

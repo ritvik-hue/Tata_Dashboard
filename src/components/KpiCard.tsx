@@ -1,18 +1,37 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ReactNode } from "react";
+import { Link, type ToOptions } from "@tanstack/react-router";
+import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+interface KpiCardProps {
+  label: string;
+  value: ReactNode;
+  unit?: string;
+  hint?: ReactNode;
+  accent?: "primary" | "warning" | "down" | "running";
+  icon?: ReactNode;
+  /** Optional drill target. When set, the card becomes a Link with a hover effect. */
+  to?: string;
+  search?: Record<string, string | undefined>;
+  drillHint?: string;
+}
+
 export function KpiCard({
-  label, value, unit, hint, accent, icon,
-}: { label: string; value: ReactNode; unit?: string; hint?: ReactNode; accent?: "primary" | "warning" | "down" | "running"; icon?: ReactNode }) {
+  label, value, unit, hint, accent, icon, to, search, drillHint,
+}: KpiCardProps) {
   const accentCls = {
     primary: "text-primary",
     warning: "text-status-warning",
     down: "text-status-down",
     running: "text-status-running",
   }[accent ?? "primary"];
-  return (
-    <Card className="bg-surface border-border">
+
+  const body = (
+    <Card className={cn(
+      "bg-surface border-border relative",
+      to && "hover:border-primary/60 hover:bg-surface/80 transition cursor-pointer",
+    )}>
       <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
         <CardTitle className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground font-medium">{label}</CardTitle>
         {icon && <span className={cn("opacity-70", accentCls)}>{icon}</span>}
@@ -24,6 +43,18 @@ export function KpiCard({
         </div>
         {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
       </CardContent>
+      {to && (
+        <span className="absolute top-2 right-2 text-muted-foreground/60">
+          <ArrowUpRight className="size-3" />
+        </span>
+      )}
     </Card>
+  );
+
+  if (!to) return body;
+  return (
+    <Link to={to as ToOptions["to"]} search={search} title={drillHint} className="block">
+      {body}
+    </Link>
   );
 }

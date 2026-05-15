@@ -397,24 +397,85 @@ function KpiStrip({ line, tick }: { line: ProdLine; tick: number }) {
   // Subtle jitter
   const j = (n: number, k = 0.01) => n * (1 + (Math.sin(tick + n) * k));
   const oee = j(line.oee);
-  const items = [
-    { label: "OEE",          value: pct(oee),          sub: "A×P×Q · Target ≥75%", bar: "bg-primary" },
-    { label: "Availability", value: pct(line.availability), sub: "Run / Planned",      bar: "bg-status-running" },
-    { label: "Performance",  value: pct(line.performance),  sub: "Actual / Ideal rate",bar: "bg-accent" },
-    { label: "Quality",      value: pct(line.quality),      sub: "Good / Total",       bar: "bg-chart-3" },
-    { label: "Output Now",   value: `${line.outputNow.toLocaleString()} / ${line.outputTarget.toLocaleString()}`, sub: `${Math.round(line.outputNow / line.outputTarget * 100)}% of target`, bar: "bg-chart-1" },
-    { label: "Rate",         value: `${line.rateNow.toLocaleString()} / ${line.rateTarget.toLocaleString()} bph`, sub: `${Math.round((line.rateNow / line.rateTarget - 1) * 100)}% vs target`, bar: "bg-chart-4" },
+  const plantId = MD_LINES.find((l) => l.id === line.id)?.plantId;
+
+  type Drill =
+    | { to: "/"; search: { plant?: string } }
+    | { to: "/maintenance"; search: { plant?: string; line?: string } }
+    | { to: "/quality"; search: { plant?: string; line?: string } }
+    | { to: "/bpr"; search: { plant?: string; line?: string } }
+    | { to: "/planning"; search: { plant?: string } }
+    | undefined;
+
+  const items: Array<{ label: string; value: string; sub: string; bar: string; drill: Drill; drillHint: string }> = [
+    {
+      label: "OEE", value: pct(oee), sub: "A×P×Q · Target ≥75%", bar: "bg-primary",
+      drill: plantId ? { to: "/", search: { plant: plantId } } : undefined,
+      drillHint: "Open Plant overview",
+    },
+    {
+      label: "Availability", value: pct(line.availability), sub: "Run / Planned", bar: "bg-status-running",
+      drill: plantId ? { to: "/maintenance", search: { plant: plantId, line: line.id } } : undefined,
+      drillHint: "Open Maintenance — uptime & downtime",
+    },
+    {
+      label: "Performance", value: pct(line.performance), sub: "Actual / Ideal rate", bar: "bg-accent",
+      drill: plantId ? { to: "/bpr", search: { plant: plantId, line: line.id } } : undefined,
+      drillHint: "Open BPR Timeline — step-by-step throughput",
+    },
+    {
+      label: "Quality", value: pct(line.quality), sub: "Good / Total", bar: "bg-chart-3",
+      drill: plantId ? { to: "/quality", search: { plant: plantId, line: line.id } } : undefined,
+      drillHint: "Open Quality — rejection breakdown",
+    },
+    {
+      label: "Output Now",
+      value: `${line.outputNow.toLocaleString()} / ${line.outputTarget.toLocaleString()}`,
+      sub: `${Math.round(line.outputNow / line.outputTarget * 100)}% of target`, bar: "bg-chart-1",
+      drill: plantId ? { to: "/planning", search: { plant: plantId } } : undefined,
+      drillHint: "Open Planning — batches and schedule",
+    },
+    {
+      label: "Rate",
+      value: `${line.rateNow.toLocaleString()} / ${line.rateTarget.toLocaleString()} bph`,
+      sub: `${Math.round((line.rateNow / line.rateTarget - 1) * 100)}% vs target`, bar: "bg-chart-4",
+      drill: undefined,
+      drillHint: "",
+    },
   ];
+
   return (
     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-      {items.map((k) => (
-        <div key={k.label} className="rounded-lg border border-border bg-card p-4 relative overflow-hidden">
-          <div className={cn("absolute left-0 top-0 bottom-0 w-1", k.bar)} />
-          <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">{k.label}</div>
-          <div className="num text-xl font-semibold mt-1">{k.value}</div>
-          <div className="text-[10px] text-muted-foreground mt-1">{k.sub}</div>
-        </div>
-      ))}
+      {items.map((k) => {
+        const inner = (
+          <>
+            <div className={cn("absolute left-0 top-0 bottom-0 w-1", k.bar)} />
+            <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">{k.label}</div>
+            <div className="num text-xl font-semibold mt-1">{k.value}</div>
+            <div className="text-[10px] text-muted-foreground mt-1">{k.sub}</div>
+            {k.drill && (
+              <div className="absolute top-2 right-2 text-muted-foreground/70">
+                <ArrowRight className="size-3" />
+              </div>
+            )}
+          </>
+        );
+        const base = "rounded-lg border border-border bg-card p-4 relative overflow-hidden block";
+        if (!k.drill) {
+          return <div key={k.label} className={base}>{inner}</div>;
+        }
+        return (
+          <Link
+            key={k.label}
+            to={k.drill.to}
+            search={k.drill.search}
+            title={k.drillHint}
+            className={cn(base, "hover:border-primary/60 transition cursor-pointer")}
+          >
+            {inner}
+          </Link>
+        );
+      })}
     </div>
   );
 }

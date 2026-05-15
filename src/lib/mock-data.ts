@@ -265,29 +265,66 @@ export const DOWNTIME_EVENTS: DowntimeEvent[] = [
 ];
 
 export const REJECTION_EVENTS: RejectionEvent[] = [
-  // Nashik
+  // ─── Nashik · Soap (L1 + L10 + L11) ───
   { id: "R1",  machineId: "M5",  time: ago(15),  qty: 14, reason: "Underweight",          category: "rework", stage: "Check Weigher", loggedBy: "R. Kumar" },
   { id: "R2",  machineId: "M3",  time: ago(45),  qty: 32, reason: "Edge crack",           category: "scrap",  stage: "Stamping",      loggedBy: "R. Kumar" },
   { id: "R7",  machineId: "M5",  time: ago(240), qty: 22, reason: "Overweight",           category: "rework", stage: "Check Weigher", loggedBy: "R. Kumar" },
   { id: "R8",  machineId: "M43", time: ago(110), qty: 12, reason: "Stamp mis-impression", category: "rework", stage: "Stamping",      loggedBy: "A. Singh" },
   { id: "R9",  machineId: "M46", time: ago(70),  qty: 9,  reason: "Cap loose",            category: "scrap",  stage: "Capping",       loggedBy: "A. Singh" },
-  // Indore
+  { id: "R19", machineId: "M1",  time: ago(330), qty: 6,  reason: "Off colour",           category: "rework", stage: "Saponification",loggedBy: "R. Kumar" },
+  { id: "R20", machineId: "M2",  time: ago(280), qty: 11, reason: "Underweight",         category: "rework", stage: "Plodder",       loggedBy: "R. Kumar" },
+  { id: "R21", machineId: "M4",  time: ago(150), qty: 8,  reason: "Mis-label",            category: "rework", stage: "Wrapper",       loggedBy: "R. Kumar" },
+  { id: "R22", machineId: "M41", time: ago(95),  qty: 5,  reason: "Off colour",           category: "rework", stage: "Saponification",loggedBy: "A. Singh" },
+  { id: "R23", machineId: "M42", time: ago(200), qty: 13, reason: "Underweight",         category: "rework", stage: "Plodder",       loggedBy: "A. Singh" },
+  { id: "R24", machineId: "M45", time: ago(130), qty: 7,  reason: "Foreign body",         category: "scrap",  stage: "Surfactant Mix",loggedBy: "A. Singh" },
+
+  // ─── Indore · Cookies (L3 + L8 + L9) ───
   { id: "R3",  machineId: "M16", time: ago(90),  qty: 8,  reason: "Seal leak",            category: "scrap",  stage: "Flow Wrapper",  loggedBy: "A. Singh" },
-  { id: "R5",  machineId: "M14", time: ago(210), qty: 18, reason: "Over-bake colour",     category: "scrap",  stage: "Oven",          loggedBy: "S. Patil" },
-  { id: "R10", machineId: "M36", time: ago(55),  qty: 11, reason: "Off colour",           category: "rework", stage: "Oven",          loggedBy: "S. Patil" },
-  { id: "R11", machineId: "M39", time: ago(140), qty: 28, reason: "Cream weight low",     category: "rework", stage: "Cream Spread",  loggedBy: "N. Iyer" },
-  // Mumbai
+  { id: "R5",  machineId: "M14", time: ago(210), qty: 18, reason: "Over-bake",            category: "scrap",  stage: "Oven",          loggedBy: "S. Patil" },
+  { id: "R10", machineId: "M36", time: ago(55),  qty: 11, reason: "Off colour",           category: "rework", stage: "Wrapper",       loggedBy: "S. Patil" },
+  { id: "R11", machineId: "M39", time: ago(140), qty: 28, reason: "Underweight",         category: "rework", stage: "Cream Spread",  loggedBy: "N. Iyer" },
+  { id: "R25", machineId: "M12", time: ago(220), qty: 9,  reason: "Foreign body",         category: "scrap",  stage: "Spiral Mixer",  loggedBy: "S. Patil" },
+  { id: "R26", machineId: "M13", time: ago(115), qty: 16, reason: "Edge crack",           category: "scrap",  stage: "Moulder",       loggedBy: "S. Patil" },
+  { id: "R27", machineId: "M33", time: ago(305), qty: 7,  reason: "Under-bake",           category: "rework", stage: "Spiral Mixer 2",loggedBy: "S. Patil" },
+  { id: "R28", machineId: "M35", time: ago(180), qty: 12, reason: "Over-bake",            category: "scrap",  stage: "Tunnel Oven 2", loggedBy: "S. Patil" },
+  { id: "R29", machineId: "M38", time: ago(85),  qty: 14, reason: "Under-bake",           category: "rework", stage: "Wafer Oven",    loggedBy: "N. Iyer" },
+  { id: "R30", machineId: "M40", time: ago(165), qty: 6,  reason: "Edge crack",           category: "scrap",  stage: "Wafer Cutter",  loggedBy: "N. Iyer" },
+
+  // ─── Mumbai · Masala (L4 + L12 + L13) ───
   { id: "R4",  machineId: "M18", time: ago(140), qty: 6,  reason: "Coarse particle",      category: "rework", stage: "Pulveriser",    loggedBy: "P. Joshi" },
-  { id: "R12", machineId: "M50", time: ago(95),  qty: 42, reason: "Coarse particle",     category: "rework", stage: "Pulveriser",    loggedBy: "P. Joshi" },
-  { id: "R13", machineId: "M51", time: ago(180), qty: 15, reason: "Foreign body",        category: "scrap",  stage: "Blender",       loggedBy: "P. Joshi" },
+  { id: "R12", machineId: "M50", time: ago(95),  qty: 42, reason: "Coarse particle",      category: "rework", stage: "Pulveriser",    loggedBy: "P. Joshi" },
+  { id: "R13", machineId: "M51", time: ago(180), qty: 15, reason: "Foreign body",         category: "scrap",  stage: "Blender",       loggedBy: "P. Joshi" },
   { id: "R14", machineId: "M56", time: ago(40),  qty: 19, reason: "Seal leak",            category: "scrap",  stage: "Pouch Sealer",  loggedBy: "P. Joshi" },
-  // Bangalore
+  { id: "R31", machineId: "M17", time: ago(245), qty: 8,  reason: "Off colour",           category: "rework", stage: "Roaster",       loggedBy: "P. Joshi" },
+  { id: "R32", machineId: "M19", time: ago(125), qty: 11, reason: "Foreign body",         category: "scrap",  stage: "Ribbon Blender",loggedBy: "P. Joshi" },
+  { id: "R33", machineId: "M49", time: ago(195), qty: 9,  reason: "Off colour",           category: "rework", stage: "Roaster 2",     loggedBy: "P. Joshi" },
+  { id: "R34", machineId: "M53", time: ago(75),  qty: 5,  reason: "Foreign body",         category: "scrap",  stage: "Spice Cleaner", loggedBy: "P. Joshi" },
+  { id: "R35", machineId: "M54", time: ago(155), qty: 13, reason: "Coarse particle",     category: "rework", stage: "Hammer Mill",   loggedBy: "P. Joshi" },
+  { id: "R36", machineId: "M55", time: ago(60),  qty: 7,  reason: "Coarse particle",     category: "rework", stage: "Sifter",        loggedBy: "P. Joshi" },
+
+  // ─── Bangalore · Juices (L5 + L14 + L15) ───
   { id: "R6",  machineId: "M23", time: ago(60),  qty: 3,  reason: "Carton seal misalign", category: "scrap",  stage: "Aseptic Fill",  loggedBy: "M. Rao" },
-  { id: "R15", machineId: "M59", time: ago(120), qty: 5,  reason: "Mis-label",            category: "rework", stage: "Aseptic Fill",  loggedBy: "M. Rao" },
-  // Pune
+  { id: "R15", machineId: "M59", time: ago(120), qty: 5,  reason: "Mis-label",            category: "rework", stage: "Aseptic Fill 2",loggedBy: "M. Rao" },
+  { id: "R37", machineId: "M21", time: ago(200), qty: 4,  reason: "Off colour",           category: "rework", stage: "Juice Press",   loggedBy: "M. Rao" },
+  { id: "R38", machineId: "M22", time: ago(105), qty: 6,  reason: "Foreign body",         category: "scrap",  stage: "Pasteuriser",   loggedBy: "M. Rao" },
+  { id: "R39", machineId: "M24", time: ago(85),  qty: 4,  reason: "Mis-label",            category: "rework", stage: "Tetra Wrapper", loggedBy: "M. Rao" },
+  { id: "R40", machineId: "M57", time: ago(225), qty: 5,  reason: "Off colour",           category: "rework", stage: "Juice Press 2", loggedBy: "M. Rao" },
+  { id: "R41", machineId: "M58", time: ago(170), qty: 3,  reason: "Foreign body",         category: "scrap",  stage: "Pasteuriser 2", loggedBy: "M. Rao" },
+  { id: "R42", machineId: "M61", time: ago(135), qty: 8,  reason: "Off colour",           category: "rework", stage: "Pouch Blender", loggedBy: "M. Rao" },
+  { id: "R43", machineId: "M62", time: ago(265), qty: 6,  reason: "Foreign body",         category: "scrap",  stage: "HTST",          loggedBy: "M. Rao" },
+  { id: "R44", machineId: "M63", time: ago(45),  qty: 10, reason: "Seal leak",            category: "scrap",  stage: "Pouch Filler",  loggedBy: "M. Rao" },
+
+  // ─── Pune · Beverages (L2 + L6 + L7) ───
   { id: "R16", machineId: "M8",  time: ago(190), qty: 7,  reason: "Underweight",          category: "rework", stage: "PET Filler",    loggedBy: "V. Mehta" },
   { id: "R17", machineId: "M30", time: ago(75),  qty: 21, reason: "Fill level low",       category: "rework", stage: "Glass Filler",  loggedBy: "V. Mehta" },
   { id: "R18", machineId: "M27", time: ago(310), qty: 4,  reason: "Seam defect",          category: "scrap",  stage: "Can Seamer",    loggedBy: "V. Mehta" },
+  { id: "R45", machineId: "M7",  time: ago(255), qty: 9,  reason: "Foreign body",         category: "scrap",  stage: "Carbonator",    loggedBy: "V. Mehta" },
+  { id: "R46", machineId: "M25", time: ago(160), qty: 6,  reason: "Off colour",           category: "rework", stage: "Carbonator 2",  loggedBy: "V. Mehta" },
+  { id: "R47", machineId: "M26", time: ago(100), qty: 12, reason: "Underweight",          category: "rework", stage: "Can Filler",    loggedBy: "V. Mehta" },
+  { id: "R48", machineId: "M28", time: ago(50),  qty: 5,  reason: "Mis-label",            category: "rework", stage: "Date Coder",    loggedBy: "V. Mehta" },
+  { id: "R49", machineId: "M29", time: ago(220), qty: 8,  reason: "Foreign body",         category: "scrap",  stage: "Bottle Washer", loggedBy: "V. Mehta" },
+  { id: "R50", machineId: "M31", time: ago(140), qty: 11, reason: "Cap loose",            category: "scrap",  stage: "Crown Capper",  loggedBy: "V. Mehta" },
+  { id: "R51", machineId: "M32", time: ago(80),  qty: 4,  reason: "Mis-label",            category: "rework", stage: "EBI Inspector", loggedBy: "V. Mehta" },
 ];
 
 const mkPlan = (
@@ -382,6 +419,7 @@ export const DOWNTIME_REASONS = [
 export const REJECTION_REASONS = [
   "Underweight", "Overweight", "Edge crack", "Seal leak", "Coarse particle",
   "Off colour", "Over-bake", "Under-bake", "Mis-label", "Cap loose", "Foreign body", "Allergen risk",
+  "Stamp mis-impression", "Fill level low", "Seam defect", "Carton seal misalign",
 ];
 
 // Aggregated helpers

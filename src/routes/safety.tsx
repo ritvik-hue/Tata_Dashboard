@@ -1,15 +1,16 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { KpiCard } from "@/components/KpiCard";
 import {
-  PLANTS, SAFETY_BY_PLANT, plantById,
+  PLANTS, SAFETY_BY_PLANT, plantById, LINES, lineById,
 } from "@/lib/mock-data";
 import {
   ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid,
-  AreaChart, Area, ReferenceLine,
+  AreaChart, Area, ReferenceLine, LineChart, Line, Legend,
 } from "recharts";
 import {
   Shield, ShieldCheck, AlertTriangle, ClipboardCheck, FileWarning, Flame,
@@ -17,9 +18,10 @@ import {
 } from "lucide-react";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { PlantSelector } from "@/components/PlantSelector";
+import { LineCarousel } from "@/components/LineCarousel";
 import { cn } from "@/lib/utils";
 
-const search = z.object({ plant: z.string().optional() });
+const search = z.object({ plant: z.string().optional(), line: z.string().optional() });
 export const Route = createFileRoute("/safety")({
   head: () => ({ meta: [{ title: "Safety — FMCG MES" }] }),
   validateSearch: search,
@@ -60,7 +62,23 @@ function SafetyPage() {
         {plant && <span className="text-xs text-muted-foreground">{plant.name}</span>}
         <PlantSelector value={plantId} onChange={setPlant} label="" />
       </div>
-      {plantId ? <SinglePlantView plantId={plantId} /> : <AllPlantsView onPickPlant={setPlant} />}
+
+      <Tabs defaultValue="live">
+        <TabsList>
+          <TabsTrigger value="live">Live</TabsTrigger>
+          <TabsTrigger value="analysis">Analysis</TabsTrigger>
+          <TabsTrigger value="recommend">Recommendations</TabsTrigger>
+        </TabsList>
+        <TabsContent value="live" className="mt-4 space-y-4">
+          {plantId ? <SinglePlantView plantId={plantId} /> : <AllPlantsView onPickPlant={setPlant} />}
+        </TabsContent>
+        <TabsContent value="analysis" className="mt-4 space-y-4">
+          <SafetyAnalysisTab plantId={plantId} />
+        </TabsContent>
+        <TabsContent value="recommend" className="mt-4 space-y-4">
+          <SafetyRecommendationsTab plantId={plantId} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
@@ -222,9 +240,49 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
 
 function SinglePlantView({ plantId }: { plantId: string }) {
   const k = SAFETY_BY_PLANT[plantId];
+  const s = Route.useSearch();
+  const [lineId, setLineId] = useState<string | undefined>(
+    s.line && LINES.some((l) => l.id === s.line && l.plantId === plantId) ? s.line : undefined,
+  );
+  const line = lineId ? lineById(lineId) : undefined;
+
+  // Derived per-line numbers — deterministic narrowing of plant-level KPIs.
+  const lineCount = LINES.filter((l) => l.plantId === plantId).length || 1;
+  const seed = lineId ? lineId.charCodeAt(lineId.length - 1) : 0;
+  const lineSplit = lineId
+    ? {
+        openCAPA: Math.max(0, Math.round(k.openCAPA / lineCount) + (seed % 2)),
+        overdueCAPA: Math.max(0, Math.round(k.overdueCAPA / lineCount)),
+        activePermits: Math.max(0, Math.round(k.activePermits / lineCount) + (seed % 2)),
+        nearMiss: Math.max(0, Math.round(k.nearMiss / lineCount) + (seed % 4)),
+      }
+    : { openCAPA: k.openCAPA, overdueCAPA: k.overdueCAPA, activePermits: k.activePermits, nearMiss: k.nearMiss };
 
   return (
     <>
+      <LineCarousel
+        plantId={plantId}
+        value={lineId}
+        onChange={setLineId}
+        kpiFor={(l) => {
+          // Synthesize per-line PPE compliance around the plant baseline
+          const seed = l.id.charCodeAt(l.id.length - 1);
+          const delta = ((seed % 9) - 4); // -4..+4
+          const ppe = Math.max(78, Math.min(100, k.ppe + delta));
+          return {
+            label: "PPE",
+            value: `${ppe}%`,
+            tone: ppe >= 95 ? "green" : ppe >= 90 ? "amber" : "red",
+          };
+        }}
+      />
+      {line && (
+        <div className="text-xs text-muted-foreground">
+          Showing safety signals for <span className="text-foreground font-medium">{line.name}</span>.
+          Plant-wide metrics (LTIFR, days since LTI) remain at plant level.
+        </div>
+      )}
+
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         <KpiCard label="Days Since LTI" value={k.daysSinceLTI.toString()}
           accent={k.daysSinceLTI >= 200 ? "running" : k.daysSinceLTI >= 100 ? "warning" : "down"}
@@ -232,13 +290,13 @@ function SinglePlantView({ plantId }: { plantId: string }) {
         <KpiCard label="LTIFR · 12m" value={k.ltifr.toString()}
           accent={k.ltifr < 1.0 ? "running" : "down"}
           icon={<ShieldCheck className="size-4" />} hint="target <1.0" />
-        <KpiCard label="Near-miss · 30d" value={k.nearMiss.toString()} accent="running"
+        <KpiCard label={lineId ? "Near-miss · Line" : "Near-miss · 30d"} value={lineSplit.nearMiss.toString()} accent="running"
           icon={<AlertTriangle className="size-4" />} hint="target ≥30/month" />
         <KpiCard label="PPE Compliance" value={`${k.ppe}%`}
           accent={k.ppe >= 95 ? "running" : "warning"} icon={<HardHat className="size-4" />} hint="target ≥95%" />
-        <KpiCard label="Open CAPA" value={k.openCAPA.toString()} unit={`${k.overdueCAPA} overdue`}
-          accent={k.overdueCAPA === 0 ? "running" : "down"} icon={<ClipboardCheck className="size-4" />} />
-        <KpiCard label="Active Permits" value={k.activePermits.toString()} unit={k.expiredPermits ? `${k.expiredPermits} expired` : "all valid"}
+        <KpiCard label="Open CAPA" value={lineSplit.openCAPA.toString()} unit={`${lineSplit.overdueCAPA} overdue`}
+          accent={lineSplit.overdueCAPA === 0 ? "running" : "down"} icon={<ClipboardCheck className="size-4" />} />
+        <KpiCard label="Active Permits" value={lineSplit.activePermits.toString()} unit={k.expiredPermits ? `${k.expiredPermits} expired` : "all valid"}
           accent={k.expiredPermits === 0 ? "primary" : "down"} icon={<FileWarning className="size-4" />} />
       </div>
 
@@ -435,3 +493,151 @@ const CAPA_LIST = [
   { title: "Toolbox refresh · Shift B noise zone PPE",  source: "Audit",      owner: "Supervisor", dueIn: 5, overdue: false },
   { title: "ATEX area audit · masala mill room",        source: "Predictive", owner: "EHS",    dueIn: 28, overdue: false },
 ] as const;
+
+/* ─────────────────────────── Analysis tab ─────────────────────────────── */
+
+function SafetyAnalysisTab({ plantId }: { plantId?: string }) {
+  const scope = plantId ? plantById(plantId)?.name : "All Plants";
+
+  // 12-month LTIFR multi-line by plant
+  const ltifrTrend = Array.from({ length: 12 }, (_, i) => {
+    const month = new Date(2025, 5 + i, 1).toLocaleString("default", { month: "short" });
+    const row: Record<string, string | number> = { month };
+    PLANTS.forEach((p) => {
+      const base = SAFETY_BY_PLANT[p.id].ltifr;
+      row[p.name.replace(" Plant", "")] = +(base + Math.sin(i + p.id.charCodeAt(1)) * 0.1).toFixed(2);
+    });
+    return row;
+  });
+  const lineColors = ["#00AAFF", "#F1893F", "#3CC2C0", "#40BEFF", "#9F7BE0"];
+
+  // Incident category Pareto
+  const incidents = [
+    { cat: "Manual handling",  count: 14 },
+    { cat: "Slips/trips",      count: 11 },
+    { cat: "Chemical splash",  count: 7  },
+    { cat: "Machine pinch",    count: 6  },
+    { cat: "Heat / steam",     count: 4  },
+    { cat: "Other",            count: 3  },
+  ].sort((a, b) => b.count - a.count);
+
+  // Time-of-day heatmap data (shift × day)
+  const tod = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const shifts = ["A · 06–14", "B · 14–22", "C · 22–06"];
+  const seed = (plantId ?? "all").charCodeAt(0);
+  const grid = shifts.map((s, si) => tod.map((_, di) => Math.abs(Math.sin(si * 7 + di * 3 + seed)) * 6));
+
+  return (
+    <>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <Card className="lg:col-span-2 bg-surface">
+          <CardHeader className="pb-2"><CardTitle className="text-sm">LTIFR · 12-month trend · {scope}</CardTitle></CardHeader>
+          <CardContent>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={ltifrTrend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="month" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                  <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} domain={[0, 2]} />
+                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} />
+                  <Legend wrapperStyle={{ fontSize: 10 }} />
+                  <ReferenceLine y={1} stroke="var(--status-warning)" strokeDasharray="3 3" label={{ value: "target", fontSize: 9, fill: "var(--muted-foreground)" }} />
+                  {PLANTS.map((p, i) => (
+                    <Line key={p.id} type="monotone" dataKey={p.name.replace(" Plant", "")} stroke={lineColors[i]} strokeWidth={1.5} dot={false} />
+                  ))}
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-surface">
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Incident Pareto · 30d</CardTitle></CardHeader>
+          <CardContent>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={incidents} layout="vertical" margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
+                  <XAxis type="number" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                  <YAxis type="category" dataKey="cat" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} width={110} />
+                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} />
+                  <Bar dataKey="count" fill="var(--chart-fill-amber)" radius={[0, 3, 3, 0]} barSize={14} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="bg-surface">
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Risk by shift × day · near-miss frequency (90-day rolling)</CardTitle></CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                  <th className="text-left py-2 pr-3 font-medium w-32"></th>
+                  {tod.map((d) => <th key={d} className="text-center font-medium py-2 px-2">{d}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {shifts.map((s, si) => (
+                  <tr key={s}>
+                    <td className="py-1.5 pr-3 font-medium text-muted-foreground">{s}</td>
+                    {grid[si].map((v, di) => {
+                      const intensity = Math.min(1, v / 6);
+                      const cls = intensity > 0.66 ? "bg-status-down/40 text-status-down"
+                        : intensity > 0.33 ? "bg-status-warning/30 text-status-warning"
+                        : "bg-status-running/15 text-status-running";
+                      return (
+                        <td key={di} className="px-1 py-1">
+                          <div className={cn("rounded text-center py-1.5 text-xs font-medium num", cls)} title={`${v.toFixed(1)} near-misses`}>
+                            {v.toFixed(1)}
+                          </div>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+    </>
+  );
+}
+
+/* ─────────────────────────── Recommendations tab ──────────────────────── */
+
+function SafetyRecommendationsTab({ plantId }: { plantId?: string }) {
+  const recs = plantId ? PLANT_RECS : GROUP_RECS;
+  const openCAPA = plantId ? CAPA_LIST.slice(0, SAFETY_BY_PLANT[plantId].openCAPA) : CAPA_LIST;
+
+  return (
+    <>
+      <RecommendationsCard recs={recs} />
+      <Card className="bg-surface">
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Open CAPA · {plantId ? plantById(plantId)?.name : "all plants"}</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {openCAPA.map((c, i) => (
+            <div key={i} className="flex items-center justify-between rounded-md border border-border bg-card p-3">
+              <div className="min-w-0">
+                <div className="text-sm font-medium leading-tight truncate">{c.title}</div>
+                <div className="text-[11px] text-muted-foreground">{c.source} · {c.owner}</div>
+              </div>
+              <div className="text-right shrink-0">
+                <div className={cn("num text-sm font-semibold", c.overdue ? "text-status-down" : "text-foreground")}>
+                  {c.dueIn}
+                </div>
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                  {c.overdue ? "overdue" : "days left"}
+                </div>
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </>
+  );
+}

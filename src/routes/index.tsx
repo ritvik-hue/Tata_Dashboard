@@ -133,6 +133,8 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
           accent="primary"
           icon={<Gauge className="size-4" />}
           hint={`A ${pct(network.a)} · P ${pct(network.p)} · Q ${pct(network.q)}`}
+          to="/production"
+          drillHint="Open Production · all plants"
         />
         <KpiCard
           label="Production"
@@ -141,6 +143,8 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
           accent={schedAttainment >= 0.85 ? "running" : "warning"}
           icon={<TrendingUp className="size-4" />}
           hint={`${pct(schedAttainment)} of plan`}
+          to="/planning"
+          drillHint="Open Planning · all plants"
         />
         <KpiCard
           label="Downtime"
@@ -149,6 +153,8 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
           accent="warning"
           icon={<AlertTriangle className="size-4" />}
           hint={`${allOpenDowntime.length} open · ${pct(availabilityLoss)} availability loss`}
+          to="/downtime"
+          drillHint="Open Downtime logger · all plants"
         />
         <KpiCard
           label="Rejection"
@@ -157,6 +163,8 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
           accent="down"
           icon={<XOctagon className="size-4" />}
           hint={`${pct(rejectRate)} reject rate · ${rejEvents} events`}
+          to="/rejection"
+          drillHint="Open Rejection logger · all plants"
         />
       </div>
 
@@ -334,10 +342,18 @@ function SinglePlantView({ plantId }: { plantId: string }) {
   return (
     <>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <KpiCard label="Plant OEE" value={pct(oee.oee)} accent="primary" icon={<Gauge className="size-4" />} hint={`A ${pct(oee.a)} · P ${pct(oee.p)} · Q ${pct(oee.q)}`} />
-        <KpiCard label="Active Batches" value={activeBatches} accent="running" icon={<TrendingUp className="size-4" />} hint={`${lines.length} line${lines.length === 1 ? "" : "s"} online`} />
-        <KpiCard label="Open Downtime" value={openDowntime.length} accent="warning" icon={<AlertTriangle className="size-4" />} hint={`${downtimeMin} min total`} />
-        <KpiCard label="Rejection Today" value={totalRejQty} unit="units" accent="down" icon={<XOctagon className="size-4" />} hint={`${rejCount} events logged`} />
+        <KpiCard label="Plant OEE" value={pct(oee.oee)} accent="primary" icon={<Gauge className="size-4" />}
+          hint={`A ${pct(oee.a)} · P ${pct(oee.p)} · Q ${pct(oee.q)}`}
+          to="/production" search={{ plant: plantId }} drillHint={`Open Production · ${plantById(plantId)?.name ?? ""}`} />
+        <KpiCard label="Active Batches" value={activeBatches} accent="running" icon={<TrendingUp className="size-4" />}
+          hint={`${lines.length} line${lines.length === 1 ? "" : "s"} online`}
+          to="/planning" search={{ plant: plantId }} drillHint={`Open Planning · ${plantById(plantId)?.name ?? ""}`} />
+        <KpiCard label="Open Downtime" value={openDowntime.length} accent="warning" icon={<AlertTriangle className="size-4" />}
+          hint={`${downtimeMin} min total`}
+          to="/downtime" search={{ plant: plantId }} drillHint={`Open Downtime logger · ${plantById(plantId)?.name ?? ""}`} />
+        <KpiCard label="Rejection Today" value={totalRejQty} unit="units" accent="down" icon={<XOctagon className="size-4" />}
+          hint={`${rejCount} events logged`}
+          to="/rejection" search={{ plant: plantId }} drillHint={`Open Rejection logger · ${plantById(plantId)?.name ?? ""}`} />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

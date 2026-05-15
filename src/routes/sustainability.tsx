@@ -1,7 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { KpiCard } from "@/components/KpiCard";
 import {
@@ -10,16 +11,17 @@ import {
 } from "@/lib/mock-data";
 import {
   ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid,
-  AreaChart, Area, ReferenceLine,
+  AreaChart, Area, ReferenceLine, LineChart, Line, Legend, PieChart, Pie,
 } from "recharts";
 import {
   Leaf, Zap, Droplet, Recycle, FileCheck, CalendarClock, TrendingUp,
 } from "lucide-react";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { PlantSelector } from "@/components/PlantSelector";
+import { LineCarousel } from "@/components/LineCarousel";
 import { cn } from "@/lib/utils";
 
-const search = z.object({ plant: z.string().optional() });
+const search = z.object({ plant: z.string().optional(), line: z.string().optional() });
 export const Route = createFileRoute("/sustainability")({
   head: () => ({ meta: [{ title: "Sustainability — FMCG MES" }] }),
   validateSearch: search,
@@ -60,7 +62,23 @@ function SustainabilityPage() {
         {plant && <span className="text-xs text-muted-foreground">{plant.name}</span>}
         <PlantSelector value={plantId} onChange={setPlant} label="" />
       </div>
-      {plantId ? <SinglePlantView plantId={plantId} /> : <AllPlantsView onPickPlant={setPlant} />}
+
+      <Tabs defaultValue="live">
+        <TabsList>
+          <TabsTrigger value="live">Live</TabsTrigger>
+          <TabsTrigger value="analysis">Analysis</TabsTrigger>
+          <TabsTrigger value="recommend">Recommendations</TabsTrigger>
+        </TabsList>
+        <TabsContent value="live" className="mt-4 space-y-4">
+          {plantId ? <SinglePlantView plantId={plantId} /> : <AllPlantsView onPickPlant={setPlant} />}
+        </TabsContent>
+        <TabsContent value="analysis" className="mt-4 space-y-4">
+          <SustainabilityAnalysisTab plantId={plantId} />
+        </TabsContent>
+        <TabsContent value="recommend" className="mt-4 space-y-4">
+          <SustainabilityRecommendationsTab plantId={plantId} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
@@ -319,31 +337,63 @@ const GROUP_PROJECTS = [
 function SinglePlantView({ plantId }: { plantId: string }) {
   const k = SUSTAINABILITY_BY_PLANT[plantId];
   const lines = LINES.filter((l) => l.plantId === plantId);
+  const s = Route.useSearch();
+  const [lineId, setLineId] = useState<string | undefined>(
+    s.line && lines.some((l) => l.id === s.line) ? s.line : undefined,
+  );
   const navigate = useNavigate();
-  const drillToLine = (lineId: string) => navigate({ to: "/bpr", search: { plant: plantId, line: lineId } });
+  const drillToLine = (lid: string) => navigate({ to: "/bpr", search: { plant: plantId, line: lid } });
 
-  // 30-day daily trend
+  // Per-line variance helper (deterministic from line id) — used both for the
+  // chart and for narrowing KPIs to a specific line.
+  const lineVariance = (lid: string) => (((lid.charCodeAt(lid.length - 1) - 48) % 7) - 3) * 0.05;
+  const lineEnergy = (lid: string) => +(k.energy * (1 + lineVariance(lid))).toFixed(3);
+
+  // KPIs respond to line filter (energy/water scaled, carbon/waste held at plant)
+  const activeEnergy = lineId ? lineEnergy(lineId) : k.energy;
+  const activeWater  = lineId ? +(k.water * (1 + lineVariance(lineId) * 0.7)).toFixed(2) : k.water;
+
+  // 30-day daily trend (anchored on the active energy value)
   const trend = Array.from({ length: 30 }, (_, i) => ({
     day: `D-${29 - i}`,
-    Energy: +(k.energy + Math.sin(i / 3) * 0.04 + (Math.cos(i / 5) * 0.02)).toFixed(3),
-    Water:  +(k.water  + Math.cos(i / 4) * 0.2).toFixed(2),
+    Energy: +(activeEnergy + Math.sin(i / 3) * 0.04 + (Math.cos(i / 5) * 0.02)).toFixed(3),
+    Water:  +(activeWater  + Math.cos(i / 4) * 0.2).toFixed(2),
   }));
 
-  // Line-level energy intensity (deterministic spread around plant value)
-  const lineChart = lines.map((l) => {
-    const variance = (((l.id.charCodeAt(l.id.length - 1) - 48) % 7) - 3) * 0.05;
-    const v = +(k.energy * (1 + variance)).toFixed(2);
-    return { id: l.id, name: l.name.replace(" Line", ""), value: v };
-  });
+  // Line-level energy intensity (chart only — always shows every line for context)
+  const lineChart = lines.map((l) => ({
+    id: l.id,
+    name: l.name.replace(" Line", ""),
+    value: lineEnergy(l.id),
+    highlighted: lineId === l.id,
+  }));
 
   return (
     <>
+      <LineCarousel
+        plantId={plantId}
+        value={lineId}
+        onChange={setLineId}
+        kpiFor={(l) => {
+          // Same deterministic per-line variance used by the chart below
+          const variance = (((l.id.charCodeAt(l.id.length - 1) - 48) % 7) - 3) * 0.05;
+          const energy = +(k.energy * (1 + variance)).toFixed(2);
+          return {
+            label: "kWh / kg",
+            value: energy.toFixed(2),
+            tone: energy <= k.energy * 0.95 ? "green" : energy <= k.energy * 1.05 ? "primary" : "amber",
+          };
+        }}
+      />
+
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <KpiCard label="Carbon Intensity" value={k.carbon.toFixed(2)} unit="tCO₂e/t" accent="primary" icon={<Leaf className="size-4" />}
           hint={`target ≤0.18 · ${k.carbon <= 0.18 ? "on target" : `+${((k.carbon - 0.18) * 100).toFixed(1)}% gap`}`} />
-        <KpiCard label="Energy Intensity" value={k.energy.toFixed(2)} unit="kWh/kg" accent={k.energy <= 0.5 ? "running" : "warning"} icon={<Zap className="size-4" />}
+        <KpiCard label={lineId ? "Line Energy" : "Energy Intensity"} value={activeEnergy.toFixed(2)} unit="kWh/kg"
+          accent={activeEnergy <= 0.5 ? "running" : "warning"} icon={<Zap className="size-4" />}
           hint={`renewable ${k.renewable}%`} />
-        <KpiCard label="Water Intensity" value={k.water.toFixed(1)} unit="L/L" accent={k.water <= 2.5 ? "running" : "warning"} icon={<Droplet className="size-4" />}
+        <KpiCard label={lineId ? "Line Water" : "Water Intensity"} value={activeWater.toFixed(1)} unit="L/L"
+          accent={activeWater <= 2.5 ? "running" : "warning"} icon={<Droplet className="size-4" />}
           hint="CIP + process" />
         <KpiCard label="Waste Diverted" value={`${k.wasteDiv}%`} accent={k.wasteDiv >= 95 ? "running" : "warning"} icon={<Recycle className="size-4" />}
           hint={`landfill ${(100 - k.wasteDiv).toFixed(1)}%`} />
@@ -416,9 +466,12 @@ function SinglePlantView({ plantId }: { plantId: string }) {
                   cursor="pointer"
                   onClick={(d: { id?: string }) => d?.id && drillToLine(d.id)}
                 >
-                  {lineChart.map((d, i) => (
-                    <Cell key={i} fill={d.value <= k.energy ? "var(--chart-fill-green)" : "var(--chart-fill-amber)"} />
-                  ))}
+                  {lineChart.map((d, i) => {
+                    const base = d.value <= k.energy ? "var(--chart-fill-green)" : "var(--chart-fill-amber)";
+                    // Dim non-selected bars when a line filter is active
+                    const dim = lineId && !d.highlighted;
+                    return <Cell key={i} fill={base} fillOpacity={dim ? 0.3 : 1} />;
+                  })}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
@@ -459,3 +512,224 @@ const RECS = [
   { priority: "med",  title: "Boiler O₂ trim · combustion control",           body: "Flue O₂ averaging 6.2% vs 3-4% target · derate steam temp",                    impact: "60",  unit: "MWh/yr" },
   { priority: "low",  title: "LED retrofit · packaging hall",                 body: "Last metal-halide bay · payback 1.4 yr",                                       impact: "22",  unit: "MWh/yr" },
 ] as const;
+
+/* ─────────────────────────── Analysis tab ─────────────────────────────── */
+
+function SustainabilityAnalysisTab({ plantId }: { plantId?: string }) {
+  const scope = plantId ? plantById(plantId)?.name : "All Plants";
+
+  // 12-month carbon intensity multi-line per plant
+  const trend = Array.from({ length: 12 }, (_, i) => {
+    const month = new Date(2025, 5 + i, 1).toLocaleString("default", { month: "short" });
+    const row: Record<string, string | number> = { month };
+    PLANTS.forEach((p) => {
+      const base = SUSTAINABILITY_BY_PLANT[p.id].carbon;
+      row[p.name.replace(" Plant", "")] = +(base + Math.sin(i + p.id.charCodeAt(1)) * 0.01 - i * 0.003).toFixed(3);
+    });
+    return row;
+  });
+  const lineColors = ["#00AAFF", "#F1893F", "#3CC2C0", "#40BEFF", "#9F7BE0"];
+
+  // Scope 1 / 2 / 3 split
+  const scopeSplit = plantId
+    ? [
+        { name: "Scope 1 · Direct fuel", value: 22, color: "#F1893F" },
+        { name: "Scope 2 · Grid power",  value: 38, color: "#00AAFF" },
+        { name: "Scope 3 · Supply chain", value: 40, color: "#9F7BE0" },
+      ]
+    : [
+        { name: "Scope 1 · Direct fuel", value: 19, color: "#F1893F" },
+        { name: "Scope 2 · Grid power",  value: 32, color: "#00AAFF" },
+        { name: "Scope 3 · Supply chain", value: 49, color: "#9F7BE0" },
+      ];
+
+  // Water intensity by quarter
+  const water = [
+    { q: "Q1 · winter", value: 2.1 },
+    { q: "Q2 · summer", value: 2.7 },
+    { q: "Q3 · monsoon", value: 2.3 },
+    { q: "Q4 · post-monsoon", value: 2.2 },
+  ];
+
+  // Waste streams (group or plant — same shape)
+  const waste = [
+    { stream: "Recycled paper",  pct: 38 },
+    { stream: "Recycled plastic", pct: 22 },
+    { stream: "Compost · organic", pct: 18 },
+    { stream: "Energy recovery", pct: 12 },
+    { stream: "Hazardous · treated", pct: 6 },
+    { stream: "Landfill", pct: 4 },
+  ];
+
+  return (
+    <>
+      <Card className="bg-surface">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm">Carbon Intensity · 12-month trend · {scope}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={trend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                <XAxis dataKey="month" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} domain={[0.10, 0.25]} />
+                <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} />
+                <Legend wrapperStyle={{ fontSize: 10 }} />
+                <ReferenceLine y={0.15} stroke="var(--status-running)" strokeDasharray="3 3" label={{ value: "2030 target", fontSize: 9, fill: "var(--muted-foreground)" }} />
+                {PLANTS.map((p, i) => (
+                  <Line key={p.id} type="monotone" dataKey={p.name.replace(" Plant", "")} stroke={lineColors[i]} strokeWidth={1.5} dot={false} />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <Card className="bg-surface">
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Scope 1 · 2 · 3 Split</CardTitle></CardHeader>
+          <CardContent>
+            <div className="h-48">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={scopeSplit} dataKey="value" nameKey="name" innerRadius={38} outerRadius={66} paddingAngle={2}>
+                    {scopeSplit.map((d, i) => <Cell key={i} fill={d.color} />)}
+                  </Pie>
+                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} formatter={(v: number) => `${v}%`} />
+                  <Legend wrapperStyle={{ fontSize: 9 }} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-surface">
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Water Intensity by Quarter</CardTitle></CardHeader>
+          <CardContent>
+            <div className="h-48">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={water} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="q" tick={{ fontSize: 9, fill: "var(--muted-foreground)" }} />
+                  <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} tickFormatter={(v) => `${v}`} />
+                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} formatter={(v: number) => `${v} L/L`} />
+                  <Bar dataKey="value" fill="#00AAFF" radius={[3, 3, 0, 0]} barSize={28} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-surface">
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Waste Streams · % of total</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            {waste.map((w) => (
+              <div key={w.stream} className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground w-36 truncate">{w.stream}</span>
+                <div className="flex-1 h-2 rounded bg-muted overflow-hidden">
+                  <div
+                    className="h-full"
+                    style={{
+                      width: `${w.pct}%`,
+                      background: w.stream === "Landfill" ? "var(--chart-fill-red)" : w.stream.startsWith("Hazardous") ? "var(--chart-fill-amber)" : "var(--chart-fill-green)",
+                    }}
+                  />
+                </div>
+                <span className="text-xs num font-medium w-9 text-right">{w.pct}%</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    </>
+  );
+}
+
+/* ─────────────────────────── Recommendations tab ──────────────────────── */
+
+function SustainabilityRecommendationsTab({ plantId }: { plantId?: string }) {
+  // For All Plants, show top group recommendations + project pipeline.
+  // For a specific plant, show the per-plant RECS list.
+  if (!plantId) {
+    const groupRecs = [
+      { priority: "high", title: "Approve PPA · Nashik 12 MW solar", body: "Adds 16,800 MWh/yr renewable · pushes group share past 50% target", impact: "16,800", unit: "MWh/yr" },
+      { priority: "high", title: "Compressed air leak audit · group-wide", body: "Plants reporting baseline drift averaging +9%/14d · estimated 80+ leaks", impact: "410", unit: "MWh/yr" },
+      { priority: "med",  title: "Boiler O₂ trim · 3 plants",                body: "Flue O₂ averaging 6.2% vs 3-4% target across Pune, Indore, Mumbai",      impact: "180", unit: "MWh/yr" },
+      { priority: "med",  title: "CIP optimisation programme · all plants",  body: "Final rinse reducible 20% based on conductivity trends",                impact: "620", unit: "kL/yr"  },
+      { priority: "low",  title: "LED retrofit · remaining packaging halls", body: "Last 4 MH bays across plants · payback 1.4 yr each",                    impact: "88",  unit: "MWh/yr" },
+    ] as const;
+    return (
+      <>
+        <Card className="bg-surface">
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Top Group Recommendations</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            {groupRecs.map((r, i) => (
+              <div key={i} className="flex items-start gap-3 rounded-md border border-border bg-card p-3">
+                <Badge variant="outline" className={cn(
+                  "shrink-0 text-[10px] uppercase tracking-wider",
+                  r.priority === "high" ? "bg-status-down/15 text-status-down border-status-down/40"
+                  : r.priority === "med" ? "bg-status-warning/15 text-status-warning border-status-warning/40"
+                  : "bg-status-running/15 text-status-running border-status-running/40",
+                )}>{r.priority}</Badge>
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-medium leading-tight">{r.title}</div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">{r.body}</div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="num text-sm font-semibold text-status-running">{r.impact}</div>
+                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{r.unit}</div>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card className="bg-surface">
+          <CardHeader className="pb-2"><CardTitle className="text-sm">CapEx Pipeline</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            {GROUP_PROJECTS.map((p, i) => (
+              <div key={i} className="flex items-center justify-between rounded-md border border-border bg-card p-3">
+                <div>
+                  <div className="text-sm font-medium">{p.name}</div>
+                  <div className="text-[11px] text-muted-foreground">{p.plant} · {p.stage} · payback {p.payback}</div>
+                </div>
+                <div className="text-right">
+                  <div className="num text-sm font-semibold text-status-running">{p.savings}</div>
+                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{p.unit}</div>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </>
+    );
+  }
+
+  // Per-plant: use RECS
+  return (
+    <Card className="bg-surface">
+      <CardHeader className="pb-2"><CardTitle className="text-sm">Plant Recommendations · {plantById(plantId)?.name}</CardTitle></CardHeader>
+      <CardContent className="space-y-2">
+        {RECS.map((r, i) => (
+          <div key={i} className="flex items-start gap-3 rounded-md border border-border bg-card p-3">
+            <Badge variant="outline" className={cn(
+              "shrink-0 text-[10px] uppercase tracking-wider",
+              r.priority === "high" ? "bg-status-down/15 text-status-down border-status-down/40"
+              : r.priority === "med" ? "bg-status-warning/15 text-status-warning border-status-warning/40"
+              : "bg-status-running/15 text-status-running border-status-running/40",
+            )}>{r.priority}</Badge>
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-medium leading-tight">{r.title}</div>
+              <div className="text-[11px] text-muted-foreground mt-0.5">{r.body}</div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="num text-sm font-semibold text-status-running">{r.impact}</div>
+              <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{r.unit}</div>
+            </div>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}

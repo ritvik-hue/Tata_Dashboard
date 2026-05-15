@@ -1,18 +1,25 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { z } from "zod";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChevronRight, Zap, Package, AlertTriangle, Gauge, Droplet, Activity, Calendar } from "lucide-react";
 import { PLANTS, LINES, MACHINES, lineById, plantById } from "@/lib/mock-data";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { PlantSelector } from "@/components/PlantSelector";
+import { LineCarousel } from "@/components/LineCarousel";
 import HighchartsReact from "highcharts-react-official";
 import Highcharts from "highcharts";
 import { applyChartTheme } from "@/lib/chartTheme";
+import {
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ReferenceLine,
+} from "recharts";
+import { cn } from "@/lib/utils";
 
-const maintenanceSearch = z.object({ plant: z.string().optional() });
+const maintenanceSearch = z.object({ plant: z.string().optional(), line: z.string().optional() });
 
 export const Route = createFileRoute("/maintenance")({
   head: () => ({ meta: [{ title: "Maintenance & EMS — FMCG MES" }] }),
@@ -97,11 +104,35 @@ function MaintenancePage() {
   const plantId = search.plant && PLANTS.some((p) => p.id === search.plant) ? search.plant : undefined;
   const setPlant = (id: string | undefined) => navigate({ search: id ? { plant: id } : {} });
 
-  const fullTree = useMemo(buildTree, []);
-  const tree = useMemo(
-    () => (plantId ? fullTree.filter((p) => p.id === plantId) : fullTree),
-    [fullTree, plantId],
+  const [lineId, setLineId] = useState<string | undefined>(
+    search.line && LINES.some((l) => l.id === search.line && l.plantId === plantId) ? search.line : undefined,
   );
+
+  const fullTree = useMemo(buildTree, []);
+  const tree = useMemo(() => {
+    if (!plantId) return fullTree;
+    const plantNode = fullTree.find((p) => p.id === plantId);
+    if (!plantNode) return [];
+    if (!lineId) return [plantNode];
+    // Filter the plant to only the selected line + recompute the plant-level KPI.
+    const filteredChildren = plantNode.children.filter((l) => l.id === lineId);
+    return [{
+      ...plantNode,
+      children: filteredChildren,
+      kpi: aggregateKpi(filteredChildren.map((c) => c.kpi)),
+    }];
+  }, [fullTree, plantId, lineId]);
+
+  // Clear line selection only when the plant *actually* changes, not on initial mount —
+  // otherwise URL-supplied ?line= gets wiped right after we hydrate state from it.
+  const prevPlantId = useRef(plantId);
+  useEffect(() => {
+    if (prevPlantId.current !== plantId) {
+      setLineId(undefined);
+      prevPlantId.current = plantId;
+    }
+  }, [plantId]);
+
   const [open, setOpen] = useState<Set<string>>(new Set(["P1"]));
   const [chartFor, setChartFor] = useState<string | null>(null);
 
@@ -117,94 +148,154 @@ function MaintenancePage() {
   const totals = useMemo(() => aggregateKpi(tree.map((p) => p.kpi)), [tree]);
   const totalKwhAll = totals.kwh || 1;
 
+  // Per-line SEC map for the LineCarousel KPI badge
+  const lineSecMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    fullTree.forEach((p) => p.children.forEach((l) => { map[l.id] = l.kpi.sec; }));
+    return map;
+  }, [fullTree]);
+
   if (loading) return <PageSkeleton kpis={4} rows={6} />;
 
   return (
     <div className="p-6 space-y-4">
+      {/* Row 1 — title + plant filter */}
       <div className="flex items-center gap-3 flex-wrap">
         <h1 className="text-xl font-semibold tracking-tight">Maintenance & EMS</h1>
         {plantId && <span className="text-xs text-muted-foreground">{plantById(plantId)?.name}</span>}
         <PlantSelector value={plantId} onChange={setPlant} label="" />
       </div>
 
-      {/* Duration filter */}
-      <Card className="bg-surface">
-        <CardContent className="py-3 flex flex-wrap items-center gap-3">
-          <span className="text-sm text-muted-foreground">Duration:</span>
-          <Select value={duration} onValueChange={setDuration}>
-            <SelectTrigger className="h-8 w-44 bg-primary/10 text-primary border-primary/20 font-medium">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {["Current Shift", "Today", "Current Week", "Current Month", "Last 30 Days", "Last 90 Days"].map((d) => (
-                <SelectItem key={d} value={d}>{d}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <span className="text-sm font-mono text-muted-foreground inline-flex items-center gap-2">
-            <Calendar className="size-3.5" /> 01 May 2026 — 15 May 2026
-          </span>
-        </CardContent>
-      </Card>
-
-      {/* Top KPI cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Stat label="Total Energy Consumption" value={totals.kwh.toLocaleString()} unit="kWh" delta={-42.5} icon={<Zap className="size-4" />} tone="primary" />
-        <Stat label="Weighted Avg Power Factor" value={totals.pf.toFixed(2)} unit={`Target ≥ 0.95`} delta={4.5} icon={<Gauge className="size-4" />} tone="success" dot={totals.pf >= 0.95 ? "ok" : totals.pf >= 0.85 ? "warn" : "down"} />
-        <Stat label="Total Production" value={totals.production.toLocaleString()} unit="units" delta={-24.7} icon={<Package className="size-4" />} tone="violet" />
-        <Stat label="Specific Energy Consumption" value={(totals.kwh * 1000 / (totals.production || 1)).toFixed(2)} unit="Wh/Unit" delta={20.7} icon={<Activity className="size-4" />} tone="warning" />
-      </div>
-
-      {/* All-plants comparison (only when no plant filter) */}
-      {!plantId && <PlantComparisonStrip tree={fullTree} onPick={setPlant} />}
-
-      {/* Hierarchy table */}
-      <Card className="bg-surface">
-        <CardContent className="pt-5">
-          <div className="flex items-center justify-between mb-3">
-            <div className="text-sm font-semibold">
-              {plantId ? "Lines → Machines" : "Plants → Lines → Machines"}
-            </div>
-            <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5">Avg PF</span>
-              <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-down" /> &lt; 0.85</span>
-              <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-warning" /> 0.85 – 0.95</span>
-              <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-running" /> &gt; 0.95</span>
-            </div>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[1100px]">
-              <thead className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                <tr className="border-b border-border">
-                  <th className="text-left py-2 font-medium pl-2 w-[24%]">Name</th>
-                  <th className="text-right py-2 font-medium">Total Energy (kWh)</th>
-                  <th className="text-right py-2 font-medium">Production</th>
-                  <th className="text-right py-2 font-medium">Rejection</th>
-                  <th className="text-right py-2 font-medium">Energy Wasted (kWh)</th>
-                  <th className="text-center py-2 font-medium">Avg PF</th>
-                  <th className="text-right py-2 font-medium">SEC (Wh/Unit)</th>
-                  <th className="text-right py-2 font-medium">Water (kL)</th>
-                  <th className="text-right py-2 font-medium pr-2">Energy Contrib. %</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(plantId && tree[0] ? tree[0].children : tree).map((row) => (
-                  <RowGroup
-                    key={row.id}
-                    row={row}
-                    levelOffset={plantId ? -1 : 0}
-                    open={open}
-                    toggle={toggle}
-                    chartFor={chartFor}
-                    setChartFor={setChartFor}
-                    totalKwhAll={plantId && tree[0] ? tree[0].kpi.kwh || 1 : totalKwhAll}
-                  />
+      <Tabs defaultValue="live">
+        {/* Row 2 — tabs left, duration inline right */}
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <TabsList>
+            <TabsTrigger value="live">Live</TabsTrigger>
+            <TabsTrigger value="analysis">Analysis</TabsTrigger>
+            <TabsTrigger value="recommend">Recommendations</TabsTrigger>
+          </TabsList>
+          <div className="inline-flex items-center gap-2 text-xs">
+            <Select value={duration} onValueChange={setDuration}>
+              <SelectTrigger className="h-8 w-44 bg-primary/10 text-primary border-primary/20 font-medium">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {["Current Shift", "Today", "Current Week", "Current Month", "Last 30 Days", "Last 90 Days"].map((d) => (
+                  <SelectItem key={d} value={d}>{d}</SelectItem>
                 ))}
-              </tbody>
-            </table>
+              </SelectContent>
+            </Select>
+            <span className="font-mono text-muted-foreground inline-flex items-center gap-1.5">
+              <Calendar className="size-3.5" /> 01 May — 15 May 2026
+            </span>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+
+        <TabsContent value="live" className="mt-4 space-y-4">
+          {/* Line carousel — only when a plant is selected */}
+          {plantId && (
+            <LineCarousel
+              plantId={plantId}
+              value={lineId}
+              onChange={setLineId}
+              kpiFor={(l) => {
+                const sec = lineSecMap[l.id] ?? 0;
+                return {
+                  label: "SEC · Wh/u",
+                  value: sec.toFixed(1),
+                  tone: sec < 10 ? "green" : sec < 20 ? "amber" : "red",
+                };
+              }}
+            />
+          )}
+
+          {/* Top KPI cards */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <Stat label="Total Energy Consumption" value={totals.kwh.toLocaleString()} unit="kWh" delta={-42.5} icon={<Zap className="size-4" />} tone="primary" />
+            <Stat label="Weighted Avg Power Factor" value={totals.pf.toFixed(2)} unit={`Target ≥ 0.95`} delta={4.5} icon={<Gauge className="size-4" />} tone="success" dot={totals.pf >= 0.95 ? "ok" : totals.pf >= 0.85 ? "warn" : "down"} />
+            <Stat label="Total Production" value={totals.production.toLocaleString()} unit="units" delta={-24.7} icon={<Package className="size-4" />} tone="violet" />
+            <Stat label="Specific Energy Consumption" value={(totals.kwh * 1000 / (totals.production || 1)).toFixed(2)} unit="Wh/Unit" delta={20.7} icon={<Activity className="size-4" />} tone="warning" />
+          </div>
+
+          {/* All-plants comparison (only when no plant filter) */}
+          {!plantId && <PlantComparisonStrip tree={fullTree} onPick={setPlant} />}
+
+          {/* Hierarchy table */}
+          <Card className="bg-surface">
+            <CardContent className="pt-5">
+              <div className="flex items-center justify-between mb-3">
+                <div className="text-sm font-semibold">
+                  {lineId ? "Machines" : plantId ? "Lines → Machines" : "Plants → Lines → Machines"}
+                </div>
+                <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">Avg PF</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-down" /> &lt; 0.85</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-warning" /> 0.85 – 0.95</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-running" /> &gt; 0.95</span>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm min-w-[1100px]">
+                  <thead className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                    <tr className="border-b border-border">
+                      <th className="text-left py-2 font-medium pl-2 w-[24%]">Name</th>
+                      <th className="text-right py-2 font-medium">Total Energy (kWh)</th>
+                      <th className="text-right py-2 font-medium">Production</th>
+                      <th className="text-right py-2 font-medium">Rejection</th>
+                      <th className="text-right py-2 font-medium">Energy Wasted (kWh)</th>
+                      <th className="text-center py-2 font-medium">Avg PF</th>
+                      <th className="text-right py-2 font-medium">SEC (Wh/Unit)</th>
+                      <th className="text-right py-2 font-medium">Water (kL)</th>
+                      <th className="text-right py-2 font-medium pr-2">Energy Contrib. %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(() => {
+                      // Skip the levels the user already filtered via the carousels.
+                      // - Line picked: show machines directly (depth = 2 → render at depth 0)
+                      // - Plant picked: show the plant's lines (depth = 1 → render at depth 0)
+                      // - All Plants: full 3-level tree
+                      const rowsToRender =
+                        lineId && tree[0]?.children[0]
+                          ? tree[0].children[0].children
+                          : plantId && tree[0]
+                            ? tree[0].children
+                            : tree;
+                      const levelOffset = lineId ? -2 : plantId ? -1 : 0;
+                      const denomKwh =
+                        lineId && tree[0]?.children[0]
+                          ? tree[0].children[0].kpi.kwh || 1
+                          : plantId && tree[0]
+                            ? tree[0].kpi.kwh || 1
+                            : totalKwhAll;
+                      return rowsToRender.map((row) => (
+                        <RowGroup
+                          key={row.id}
+                          row={row}
+                          levelOffset={levelOffset}
+                          open={open}
+                          toggle={toggle}
+                          chartFor={chartFor}
+                          setChartFor={setChartFor}
+                          totalKwhAll={denomKwh}
+                        />
+                      ));
+                    })()}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="analysis" className="mt-4 space-y-4">
+          <MaintenanceAnalysisTab plantId={plantId} tree={plantId && tree[0] ? tree[0].children : tree} />
+        </TabsContent>
+
+        <TabsContent value="recommend" className="mt-4 space-y-4">
+          <MaintenanceRecommendationsTab plantId={plantId} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
@@ -315,20 +406,45 @@ function RowGroup({
   totalKwhAll: number;
   levelOffset?: number;
 }) {
+  const navigate = useNavigate();
   const isOpen = open.has(row.id);
   const showChart = chartFor === row.id;
   const effLevel = Math.max(0, row.level + levelOffset);
   const indent = effLevel === 0 ? 0 : effLevel === 1 ? 24 : 48;
   const bg = effLevel === 0 ? "bg-surface-elevated/40 font-semibold" : effLevel === 1 ? "bg-surface/40" : "";
   const hasChildren = row.children.length > 0;
+  const isMachine = row.level === 2;
+
+  // For machine rows, click anywhere on the row drills to the Rejection logger
+  // with that plant + line + machine preselected.
+  const machineDrill = (() => {
+    if (!isMachine) return null;
+    const m = MACHINES.find((mm) => mm.id === row.id);
+    if (!m) return null;
+    const l = LINES.find((ll) => ll.id === m.lineId);
+    if (!l) return null;
+    return { plant: l.plantId, line: l.id, machine: m.id };
+  })();
 
   return (
     <>
-      <tr className={`border-b border-border/50 hover:bg-muted/30 transition-colors ${bg}`}>
+      <tr
+        onClick={machineDrill ? () => navigate({ to: "/rejection", search: machineDrill }) : undefined}
+        title={machineDrill ? `Log rejection · ${row.name}` : undefined}
+        className={cn(
+          "border-b border-border/50 transition-colors",
+          bg,
+          machineDrill ? "hover:bg-primary/10 cursor-pointer" : "hover:bg-muted/30",
+        )}
+      >
         <td className="py-2.5 pl-2">
           <div className="flex items-center gap-2" style={{ paddingLeft: indent }}>
             {hasChildren ? (
-              <button onClick={() => toggle(row.id)} className="rounded hover:bg-muted p-0.5 transition-colors" aria-label="Toggle">
+              <button
+                onClick={(e) => { e.stopPropagation(); toggle(row.id); }}
+                className="rounded hover:bg-muted p-0.5 transition-colors"
+                aria-label="Toggle"
+              >
                 <ChevronRight className={`size-4 transition-transform ${isOpen ? "rotate-90" : ""}`} />
               </button>
             ) : (
@@ -339,14 +455,23 @@ function RowGroup({
                 to="/bpr"
                 search={{ plant: LINES.find((l) => l.id === row.id)?.plantId, line: row.id }}
                 title={`Open BPR Timeline · ${row.name}`}
+                onClick={(e) => e.stopPropagation()}
                 className="text-left hover:text-primary transition-colors"
               >
                 <div className="leading-tight">{row.name}</div>
                 {row.subtitle && <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-normal">{row.subtitle}</div>}
               </Link>
+            ) : isMachine ? (
+              <div className="flex items-center gap-1.5 text-left hover:text-primary transition-colors">
+                <div>
+                  <div className="leading-tight">{row.name}</div>
+                  {row.subtitle && <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-normal">{row.subtitle}</div>}
+                </div>
+                <ChevronRight className="size-3 text-muted-foreground/70" />
+              </div>
             ) : (
               <button
-                onClick={() => setChartFor(showChart ? null : row.id)}
+                onClick={(e) => { e.stopPropagation(); setChartFor(showChart ? null : row.id); }}
                 className={`text-left ${showChart ? "text-primary" : "hover:text-primary"} transition-colors`}
               >
                 <div className="leading-tight">{row.name}</div>
@@ -589,3 +714,140 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 // satisfy unused import warning if any
 void lineById; void Droplet; void AlertTriangle;
+
+/* ─────────────────────────── Analysis tab ─────────────────────────────── */
+
+function MaintenanceAnalysisTab({ plantId, tree }: { plantId?: string; tree: Row[] }) {
+  const scope = plantId ? plantById(plantId)?.name : "All Plants";
+
+  // Top energy consumers (flatten tree down to machines if drilled into plant, else lines)
+  const consumers = (plantId
+    ? tree.flatMap((line) => line.children.map((m) => ({ name: `${line.name} · ${m.name}`, kwh: m.kpi.kwh })))
+    : tree.flatMap((p) => p.children.map((l) => ({ name: `${p.name.replace(" Plant", "")} · ${l.name}`, kwh: l.kpi.kwh })))
+  ).sort((a, b) => b.kwh - a.kwh).slice(0, 10);
+
+  // 30-day peak demand trend
+  const peakTrend = Array.from({ length: 30 }, (_, i) => ({
+    day: `D-${29 - i}`,
+    peak: 720 + Math.round(Math.sin(i / 3) * 35 + Math.cos(i / 5) * 20 + (plantId ? plantId.charCodeAt(1) * 2 : 0)),
+  }));
+  const contractLimit = 820;
+
+  // Utility split (HVAC / Compressed Air / Boiler / Production / Lighting)
+  const utilities = [
+    { name: "HVAC",            pct: plantId ? 27 : 24, color: "#00AAFF" },
+    { name: "Compressed Air",  pct: plantId ? 21 : 23, color: "#F1893F" },
+    { name: "Boiler / Steam",  pct: plantId ? 18 : 19, color: "#3CC2C0" },
+    { name: "Production line", pct: plantId ? 26 : 28, color: "#40BEFF" },
+    { name: "Lighting · Misc", pct: plantId ? 8  : 6,  color: "#9F7BE0" },
+  ];
+
+  return (
+    <>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Card className="bg-surface">
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Top 10 Energy Consumers · {scope}</CardTitle></CardHeader>
+          <CardContent>
+            <div className="h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={consumers} layout="vertical" margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
+                  <XAxis type="number" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                  <YAxis type="category" dataKey="name" tick={{ fontSize: 9, fill: "var(--muted-foreground)" }} width={170} />
+                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} formatter={(v: number) => `${v.toLocaleString()} kWh`} />
+                  <Bar dataKey="kwh" fill="var(--chart-fill-amber)" radius={[0, 3, 3, 0]} barSize={14} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-surface">
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Peak Demand · 30 days</CardTitle></CardHeader>
+          <CardContent>
+            <div className="h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={peakTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="day" tick={{ fontSize: 9, fill: "var(--muted-foreground)" }} />
+                  <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} tickFormatter={(v) => `${v}`} />
+                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} formatter={(v: number) => `${v} kVA`} />
+                  <ReferenceLine y={contractLimit} stroke="var(--status-down)" strokeDasharray="3 3" label={{ value: `contract limit ${contractLimit}`, fontSize: 9, fill: "var(--status-down)", position: "right" }} />
+                  <Bar dataKey="peak" fill="var(--chart-fill-amber)" radius={[3, 3, 0, 0]} barSize={8} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="bg-surface">
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Utility Consumption Split · {scope}</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {utilities.map((u) => (
+            <div key={u.name} className="flex items-center gap-3">
+              <span className="text-xs text-muted-foreground w-36">{u.name}</span>
+              <div className="flex-1 h-2.5 rounded bg-muted overflow-hidden">
+                <div className="h-full" style={{ width: `${u.pct}%`, background: u.color }} />
+              </div>
+              <span className="text-xs num font-medium w-9 text-right">{u.pct}%</span>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </>
+  );
+}
+
+/* ─────────────────────────── Recommendations tab ──────────────────────── */
+
+function MaintenanceRecommendationsTab({ plantId }: { plantId?: string }) {
+  const groupRecs = [
+    { priority: "high", title: "Compressed air leak audit · group-wide",       body: "Avg baseline drift +9%/14d across plants · estimated 80+ leaks", impact: "410",   unit: "MWh/yr" },
+    { priority: "high", title: "PM overdue · 6 critical machines",             body: "Vacuum pump · 2 carbonators · 3 mills past PM date by 15+ days",  impact: "—",     unit: "" },
+    { priority: "med",  title: "Boiler O₂ trim · combustion tuning",           body: "Flue O₂ averaging 6.2% vs 3–4% target · Pune + Indore + Mumbai",  impact: "180",   unit: "MWh/yr" },
+    { priority: "med",  title: "Power factor correction · Mumbai · Nashik",    body: "PF dipping to 0.86 in evening peaks · penalty exposure ₹42k/mo",  impact: "₹5.0L", unit: "/yr"    },
+    { priority: "med",  title: "VFD retrofit · 14 fixed-speed motors",         body: "Identified across blowers and pumps · payback 1.8–2.4 yr",        impact: "560",   unit: "MWh/yr" },
+    { priority: "low",  title: "LED retrofit · remaining packaging halls",     body: "Last 4 MH bays · payback 1.4 yr each",                            impact: "88",    unit: "MWh/yr" },
+  ] as const;
+  const plantRecs = [
+    { priority: "high", title: "Sachet packer M20 · long-overdue PM",          body: "Open downtime 95 min · bearing replacement scheduled but unstarted", impact: "—",  unit: "" },
+    { priority: "high", title: "Compressed air leak survey · utility room",    body: "Pressure baseline drift +9% over 14d · estimated 18 leaks",          impact: "82", unit: "MWh/yr" },
+    { priority: "med",  title: "Pump capper M47 · spare parts kit",            body: "Repeated changeover delays · stock kit at plant",                    impact: "—",  unit: "" },
+    { priority: "med",  title: "Cooling tower fill replacement",               body: "Approach temp +2°C above baseline · 14% efficiency loss",            impact: "44", unit: "MWh/yr" },
+    { priority: "low",  title: "Insulation survey · steam header",             body: "IR scan identified 7 cold patches · payback 8 months",               impact: "22", unit: "MWh/yr" },
+  ] as const;
+  const recs = plantId ? plantRecs : groupRecs;
+
+  return (
+    <Card className="bg-surface">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm">
+          Top Maintenance & Energy Recommendations · {plantId ? plantById(plantId)?.name : "All Plants"}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        {recs.map((r, i) => (
+          <div key={i} className="flex items-start gap-3 rounded-md border border-border bg-card p-3">
+            <Badge variant="outline" className={cn(
+              "shrink-0 text-[10px] uppercase tracking-wider",
+              r.priority === "high" ? "bg-status-down/15 text-status-down border-status-down/40"
+              : r.priority === "med" ? "bg-status-warning/15 text-status-warning border-status-warning/40"
+              : "bg-status-running/15 text-status-running border-status-running/40",
+            )}>{r.priority}</Badge>
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-medium leading-tight">{r.title}</div>
+              <div className="text-[11px] text-muted-foreground mt-0.5">{r.body}</div>
+            </div>
+            {r.impact !== "—" && (
+              <div className="text-right shrink-0">
+                <div className="num text-sm font-semibold text-status-running">{r.impact}</div>
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{r.unit}</div>
+              </div>
+            )}
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}

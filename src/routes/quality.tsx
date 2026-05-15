@@ -1,5 +1,5 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,11 +13,12 @@ import {
 import { ShieldCheck, XOctagon, AlertTriangle, ArrowRight, Factory } from "lucide-react";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { PlantSelector } from "@/components/PlantSelector";
+import { LineCarousel } from "@/components/LineCarousel";
 import { KpiCard } from "@/components/KpiCard";
 import { QualityAnalysisTab } from "@/components/QualityAnalysis";
 import { QualityRecommendationsTab } from "@/components/QualityRecommendations";
 
-const qualitySearch = z.object({ plant: z.string().optional() });
+const qualitySearch = z.object({ plant: z.string().optional(), line: z.string().optional() });
 
 export const Route = createFileRoute("/quality")({
   head: () => ({ meta: [{ title: "Quality Console — FMCG MES" }] }),
@@ -296,15 +297,21 @@ function AllPlantsLive({ onPickPlant }: { onPickPlant: (id: string) => void }) {
 /* ─── Single plant — machine-rejection grid + scrap/rework donut ─── */
 
 function SinglePlantLive({ plantId }: { plantId: string }) {
+  const search = Route.useSearch();
+  const [lineId, setLineId] = useState<string | undefined>(
+    search.line && LINES.some((l) => l.id === search.line && l.plantId === plantId) ? search.line : undefined,
+  );
+
   const { machines, rejEvents } = useMemo(() => {
-    const lineIds = new Set(LINES.filter((l) => l.plantId === plantId).map((l) => l.id));
-    const ms = MACHINES.filter((m) => lineIds.has(m.lineId));
+    const plantLineIds = new Set(LINES.filter((l) => l.plantId === plantId).map((l) => l.id));
+    const activeLineIds = lineId ? new Set([lineId]) : plantLineIds;
+    const ms = MACHINES.filter((m) => activeLineIds.has(m.lineId));
     const ids = new Set(ms.map((m) => m.id));
     return {
       machines: ms,
       rejEvents: REJECTION_EVENTS.filter((r) => ids.has(r.machineId)),
     };
-  }, [plantId]);
+  }, [plantId, lineId]);
 
   const totals = rejEvents.reduce((acc, e) => { acc[e.category] += e.qty; return acc; }, { scrap: 0, rework: 0 });
   const pieData = [
@@ -320,8 +327,19 @@ function SinglePlantLive({ plantId }: { plantId: string }) {
 
   return (
     <>
+      <LineCarousel
+        plantId={plantId}
+        value={lineId}
+        onChange={setLineId}
+        kpiFor={(l) => ({
+          label: "FPY",
+          value: `${(l.quality * 100).toFixed(1)}%`,
+          tone: l.quality >= 0.97 ? "green" : l.quality >= 0.95 ? "amber" : "red",
+        })}
+      />
+
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <KpiCard label="Plant FPY" value={`${fpy.toFixed(1)}%`}
+        <KpiCard label={lineId ? "Line FPY" : "Plant FPY"} value={`${fpy.toFixed(1)}%`}
           accent={fpy >= 97 ? "running" : fpy >= 95 ? "warning" : "down"}
           icon={<ShieldCheck className="size-4" />} hint="target ≥97%" />
         <KpiCard label="Rejection Today" value={totalRej.toString()} unit="units" accent="down"
@@ -341,12 +359,18 @@ function SinglePlantLive({ plantId }: { plantId: string }) {
                 const qty = perMachine[m.id] ?? 0;
                 const tone = qty > 20 ? "border-status-down/50 bg-status-down/5" : qty > 0 ? "border-status-warning/40 bg-status-warning/5" : "border-border bg-card";
                 return (
-                  <div key={m.id} className={`rounded-md border p-3 ${tone}`}>
+                  <Link
+                    key={m.id}
+                    to="/rejection"
+                    search={{ plant: plantId, line: m.lineId, machine: m.id }}
+                    title={`Log rejection · ${m.name}`}
+                    className={`block rounded-md border p-3 hover:border-primary/60 transition cursor-pointer ${tone}`}
+                  >
                     <div className="text-[10px] uppercase tracking-wider text-muted-foreground truncate">{lineById(m.lineId)?.name}</div>
                     <div className="text-sm font-medium leading-tight truncate">{m.name}</div>
                     <div className="num text-2xl font-semibold mt-2">{qty}</div>
                     <div className="text-[10px] uppercase tracking-wider text-muted-foreground">units rejected</div>
-                  </div>
+                  </Link>
                 );
               })}
             </div>

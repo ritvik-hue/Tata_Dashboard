@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+import { AIRecommendations } from "@/components/AIRecommendations";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -9,14 +11,21 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  PLANTS, LINES, MACHINES, PLAN, REJECTION_REASONS,
+  PLANTS, LINES, MACHINES, PLAN, REJECTION_REASONS, REJECTION_EVENTS,
   lineById, machineById, plantById,
 } from "@/lib/mock-data";
 import { ChevronRight, Activity, Save, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 
+const rejectionSearch = z.object({
+  plant: z.string().optional(),
+  line: z.string().optional(),
+  machine: z.string().optional(),
+});
+
 export const Route = createFileRoute("/rejection")({
   head: () => ({ meta: [{ title: "Rejection Logger — FMCG MES" }] }),
+  validateSearch: rejectionSearch,
   component: RejectionPage,
 });
 
@@ -35,7 +44,11 @@ interface ProdEvent {
   reason: string | null;
 }
 
-/** Deterministic synthetic production events per machine from PLAN data */
+/**
+ * Deterministic synthetic production events per machine from PLAN data,
+ * with actual REJECTION_EVENTS seeded into the matching event windows so the
+ * totals shown here reconcile with the per-machine totals on the Quality dashboard.
+ */
 function productionEventsFor(machineId: string): ProdEvent[] {
   const m = machineById(machineId);
   if (!m) return [];
@@ -63,14 +76,66 @@ function productionEventsFor(machineId: string): ProdEvent[] {
       });
     }
   });
+
+  // Seed real rejections from REJECTION_EVENTS onto the production event whose
+  // window contains the rejection timestamp. Any rejection that doesn't fall
+  // inside a synthesized window becomes a standalone row so totals reconcile.
+  const machineRejections = REJECTION_EVENTS.filter((r) => r.machineId === machineId);
+  for (const rej of machineRejections) {
+    const rejTime = +new Date(rej.time);
+    const target = evts.find((e) => {
+      const s = +new Date(e.startTime);
+      const en = +new Date(e.endTime);
+      return rejTime >= s && rejTime < en;
+    });
+    if (target) {
+      target.rejected += rej.qty;
+      // First rejection assigns the reason; later collisions add qty but keep the original reason.
+      if (!target.reason) target.reason = rej.reason;
+    } else {
+      // Orphan rejection (outside any plan window) — surface it as its own row
+      const fallbackPlan = plans[0];
+      evts.push({
+        id: `rej-${rej.id}`,
+        machineId,
+        startTime: rej.time,
+        endTime: new Date(rejTime + 30 * 60_000).toISOString(),
+        sku: fallbackPlan?.sku ?? "—",
+        batchNo: fallbackPlan?.batchNo ?? "—",
+        produced: 0,
+        rejected: rej.qty,
+        reason: rej.reason,
+      });
+    }
+  }
+
   return evts.sort((a, b) => +new Date(b.startTime) - +new Date(a.startTime));
 }
 
 function RejectionPage() {
   const initialLoading = useInitialLoad(500);
-  const [plant, setPlant] = useState<string>("all");
-  const [line, setLine] = useState<string>("all");
-  const [machine, setMachine] = useState<string>("");
+  const search = Route.useSearch();
+
+  // Hydrate filter state from URL search params if they identify valid entities.
+  const initialPlant = search.plant && PLANTS.some((p) => p.id === search.plant) ? search.plant : "all";
+  const initialLine = (() => {
+    if (!search.line) return "all";
+    const l = LINES.find((ln) => ln.id === search.line);
+    if (!l) return "all";
+    if (initialPlant !== "all" && l.plantId !== initialPlant) return "all";
+    return search.line;
+  })();
+  const initialMachine = (() => {
+    if (!search.machine) return "";
+    const m = MACHINES.find((mc) => mc.id === search.machine);
+    if (!m) return "";
+    if (initialLine !== "all" && m.lineId !== initialLine) return "";
+    return search.machine;
+  })();
+
+  const [plant, setPlant] = useState<string>(initialPlant);
+  const [line, setLine] = useState<string>(initialLine);
+  const [machine, setMachine] = useState<string>(initialMachine);
 
   const linesForPlant = useMemo(
     () => (plant === "all" ? LINES : LINES.filter((l) => l.plantId === plant)),
@@ -208,6 +273,14 @@ function RejectionPage() {
           <Badge variant="outline" className="ml-2 text-[10px] uppercase tracking-wider">{m.type}</Badge>
         </div>
       )}
+
+      {/* AI Recommendations — context-aware */}
+      <AIRecommendations
+        kind="rejection"
+        plantId={plant !== "all" ? plant : undefined}
+        lineId={line !== "all" ? line : undefined}
+        machineId={machine || undefined}
+      />
 
       {/* Events table */}
       <Card className="bg-surface">
