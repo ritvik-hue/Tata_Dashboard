@@ -16,6 +16,7 @@ import {
 } from "recharts";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { PlantSelector } from "@/components/PlantSelector";
+import { useShift } from "@/lib/shift";
 import { z } from "zod";
 
 const searchSchema = z.object({
@@ -72,14 +73,18 @@ function PlantPage() {
 /* ─────────────────────────── all-plants view ─────────────────────────── */
 
 function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
+  const { factor } = useShift();
   // Network-wide aggregates
-  const network = oeeByPlant();
+  const networkRaw = oeeByPlant();
+  const network = { oee: networkRaw.oee * factor, a: networkRaw.a * factor, p: networkRaw.p, q: networkRaw.q };
   const allOpenDowntime = DOWNTIME_EVENTS.filter((d) => !d.endTime);
-  const totalDowntimeMin = allOpenDowntime.reduce((s, d) => s + d.duration, 0);
-  const totalRej = REJECTION_EVENTS.reduce((s, r) => s + r.qty, 0);
+  const totalDowntimeMin = Math.round(allOpenDowntime.reduce((s, d) => s + d.duration, 0) * (1 / factor));
+  const totalRej = Math.round(REJECTION_EVENTS.reduce((s, r) => s + r.qty, 0) * (1 / factor));
   const rejEvents = REJECTION_EVENTS.length;
   const allTargetQty = PLAN.filter((p) => p.status === "active" || p.status === "completed").reduce((s, p) => s + p.targetQty, 0);
-  const allActualQty = PLAN.filter((p) => p.status === "active" || p.status === "completed").reduce((s, p) => s + p.actualQty, 0);
+  const allActualQty = Math.round(
+    PLAN.filter((p) => p.status === "active" || p.status === "completed").reduce((s, p) => s + p.actualQty, 0) * factor
+  );
   const schedAttainment = allTargetQty > 0 ? allActualQty / allTargetQty : 0;
   const rejectRate = allActualQty > 0 ? totalRej / allActualQty : 0;
   // 8-hr shift × lines = available machine-minutes for current shift
@@ -95,14 +100,14 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
     const delayed = plantPlans.filter((pl) => pl.status === "delayed").length;
     const machineIds = new Set(MACHINES.filter((m) => lineIds.has(m.lineId)).map((m) => m.id));
     const downtimeOpen = DOWNTIME_EVENTS.filter((d) => !d.endTime && machineIds.has(d.machineId));
-    const downtimeMin = downtimeOpen.reduce((s, d) => s + d.duration, 0);
-    const rejQty = REJECTION_EVENTS.filter((r) => machineIds.has(r.machineId)).reduce((s, r) => s + r.qty, 0);
+    const downtimeMin = Math.round(downtimeOpen.reduce((s, d) => s + d.duration, 0) * (1 / factor));
+    const rejQty = Math.round(REJECTION_EVENTS.filter((r) => machineIds.has(r.machineId)).reduce((s, r) => s + r.qty, 0) * (1 / factor));
     const target = plantPlans.filter((pl) => pl.status === "active" || pl.status === "completed").reduce((s, pl) => s + pl.targetQty, 0);
-    const actual = plantPlans.filter((pl) => pl.status === "active" || pl.status === "completed").reduce((s, pl) => s + pl.actualQty, 0);
+    const actual = Math.round(plantPlans.filter((pl) => pl.status === "active" || pl.status === "completed").reduce((s, pl) => s + pl.actualQty, 0) * factor);
     const attain = target ? actual / target : 0;
     return {
       plant: p,
-      oee: oee.oee, a: oee.a, p: oee.p, q: oee.q,
+      oee: oee.oee * factor, a: oee.a * factor, p: oee.p, q: oee.q,
       lines: lineIds.size,
       activeBatches: active,
       delayedBatches: delayed,
@@ -309,16 +314,19 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
 /* ─────────────────────────── single-plant view ─────────────────────────── */
 
 function SinglePlantView({ plantId }: { plantId: string }) {
+  const { factor } = useShift();
   const lines = LINES.filter((l) => l.plantId === plantId);
   const lineIds = new Set(lines.map((l) => l.id));
   const machines = MACHINES.filter((m) => lineIds.has(m.lineId));
   const machineIds = new Set(machines.map((m) => m.id));
 
-  const oee = oeeByPlant(plantId);
+  const oeeRaw = oeeByPlant(plantId);
+  const oee = { oee: oeeRaw.oee * factor, a: oeeRaw.a * factor, p: oeeRaw.p, q: oeeRaw.q };
   const plantPlans = PLAN.filter((p) => lineIds.has(p.lineId));
   const activeBatches = plantPlans.filter((p) => p.status === "active").length;
   const openDowntime = DOWNTIME_EVENTS.filter((d) => !d.endTime && machineIds.has(d.machineId));
-  const totalRejQty = REJECTION_EVENTS.filter((r) => machineIds.has(r.machineId)).reduce((s, r) => s + r.qty, 0);
+  const downtimeMin = Math.round(openDowntime.reduce((s, d) => s + d.duration, 0) * (1 / factor));
+  const totalRejQty = Math.round(REJECTION_EVENTS.filter((r) => machineIds.has(r.machineId)).reduce((s, r) => s + r.qty, 0) * (1 / factor));
   const rejCount = REJECTION_EVENTS.filter((r) => machineIds.has(r.machineId)).length;
   const trend = trendData(14);
   const criticalMachines = machines.filter((m) => m.critical).slice(0, 8);
@@ -328,7 +336,7 @@ function SinglePlantView({ plantId }: { plantId: string }) {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <KpiCard label="Plant OEE" value={pct(oee.oee)} accent="primary" icon={<Gauge className="size-4" />} hint={`A ${pct(oee.a)} · P ${pct(oee.p)} · Q ${pct(oee.q)}`} />
         <KpiCard label="Active Batches" value={activeBatches} accent="running" icon={<TrendingUp className="size-4" />} hint={`${lines.length} line${lines.length === 1 ? "" : "s"} online`} />
-        <KpiCard label="Open Downtime" value={openDowntime.length} accent="warning" icon={<AlertTriangle className="size-4" />} hint={`${openDowntime.reduce((s, d) => s + d.duration, 0)} min total`} />
+        <KpiCard label="Open Downtime" value={openDowntime.length} accent="warning" icon={<AlertTriangle className="size-4" />} hint={`${downtimeMin} min total`} />
         <KpiCard label="Rejection Today" value={totalRejQty} unit="units" accent="down" icon={<XOctagon className="size-4" />} hint={`${rejCount} events logged`} />
       </div>
 

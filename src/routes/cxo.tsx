@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
 import { PLANTS, oeeByPlant } from "@/lib/mock-data";
+import { useShift } from "@/lib/shift";
 import {
   ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid,
 } from "recharts";
@@ -65,8 +66,10 @@ const worstStatus = (rows: { status: Status }[]): Status =>
 const countByStatus = (rows: { status: Status }[], ...wanted: Status[]) =>
   rows.filter((r) => wanted.includes(r.status)).length;
 
-function buildPillars(): Pillar[] {
+function buildPillars(factor: number): Pillar[] {
   const codes = PLANTS.map((p) => PLANT_CODE[p.id]);
+  // Inverse factor for "lower-is-better" metrics (cost variance, carbon intensity).
+  const invFactor = factor === 0 ? 1 : 1 / factor;
 
   // Safety · days since LTI · higher = better
   const safetyV: Record<string, number> = { PUN: 412, IND: 295, NSK: 198, MUM: 76, BLR: 247 };
@@ -75,23 +78,25 @@ function buildPillars(): Pillar[] {
     status: statusFor({ red: (v) => v < 100, amber: (v) => v < 200 }, safetyV[c]),
   }));
 
-  // Quality · first-pass yield · higher = better
+  // Quality · first-pass yield · higher = better → multiply by factor
   const qualityV: Record<string, number> = { PUN: 96.8, IND: 96.5, NSK: 95.1, MUM: 93.4, BLR: 97.2 };
-  const qualityPlants: PlantValue[] = codes.map((c) => ({
-    code: c, value: qualityV[c],
-    status: statusFor({ red: (v) => v < 95, amber: (v) => v < 97 }, qualityV[c]),
-  }));
+  const qualityPlants: PlantValue[] = codes.map((c) => {
+    const v = +(qualityV[c] * factor).toFixed(1);
+    return { code: c, value: v, status: statusFor({ red: (vv) => vv < 95, amber: (vv) => vv < 97 }, v) };
+  });
+  const groupFPY = +(qualityPlants.reduce((s, p) => s + p.value, 0) / qualityPlants.length).toFixed(1);
 
-  // Cost · budget variance MTD · lower = better
+  // Cost · budget variance MTD · lower = better → off-shifts run worse (inverse)
   const costV: Record<string, number> = { PUN: -0.8, IND: 1.6, NSK: 2.4, MUM: 6.2, BLR: -1.2 };
-  const costPlants: PlantValue[] = codes.map((c) => ({
-    code: c, value: costV[c],
-    status: statusFor({ red: (v) => v > 5, amber: (v) => v > 1 }, costV[c]),
-  }));
+  const costPlants: PlantValue[] = codes.map((c) => {
+    const v = +(costV[c] * invFactor).toFixed(1);
+    return { code: c, value: v, status: statusFor({ red: (vv) => vv > 5, amber: (vv) => vv > 1 }, v) };
+  });
+  const groupCost = +(costPlants.reduce((s, p) => s + p.value, 0) / costPlants.length).toFixed(1);
 
-  // Productivity · OEE (derived from mock-data) · higher = better
+  // Productivity · OEE (derived from mock-data) · higher = better → multiply by factor
   const oeePct: Record<string, number> = {};
-  PLANTS.forEach((p) => { oeePct[PLANT_CODE[p.id]] = +(oeeByPlant(p.id).oee * 100).toFixed(1); });
+  PLANTS.forEach((p) => { oeePct[PLANT_CODE[p.id]] = +(oeeByPlant(p.id).oee * 100 * factor).toFixed(1); });
   const productivityPlants: PlantValue[] = codes.map((c) => ({
     code: c, value: oeePct[c],
     status: statusFor({ red: (v) => v < 70, amber: (v) => v < 75 }, oeePct[c]),
@@ -100,12 +105,13 @@ function buildPillars(): Pillar[] {
     productivityPlants.reduce((s, p) => s + p.value, 0) / productivityPlants.length
   ).toFixed(1);
 
-  // Sustainability · carbon intensity · lower = better
+  // Sustainability · carbon intensity · lower = better → off-shifts pollute more (inverse)
   const sustV: Record<string, number> = { PUN: 0.16, IND: 0.17, NSK: 0.18, MUM: 0.23, BLR: 0.15 };
-  const sustPlants: PlantValue[] = codes.map((c) => ({
-    code: c, value: sustV[c],
-    status: statusFor({ red: (v) => v > 0.22, amber: (v) => v > 0.19 }, sustV[c]),
-  }));
+  const sustPlants: PlantValue[] = codes.map((c) => {
+    const v = +(sustV[c] * invFactor).toFixed(2);
+    return { code: c, value: v, status: statusFor({ red: (vv) => vv > 0.22, amber: (vv) => vv > 0.19 }, v) };
+  });
+  const groupSust = +(sustPlants.reduce((s, p) => s + p.value, 0) / sustPlants.length).toFixed(2);
 
   return [
     {
@@ -121,7 +127,7 @@ function buildPillars(): Pillar[] {
     },
     {
       id: "quality", name: "Quality", icon: <ShieldCheck className="size-3.5" />,
-      heroValue: "96.2", heroUnit: "%", heroLabel: "Group first-pass yield",
+      heroValue: groupFPY.toFixed(1), heroUnit: "%", heroLabel: "Group first-pass yield",
       heroDelta: "↓ 0.4% vs last month · target 97%",
       heroSeverity: "warn",
       badgeCount: countByStatus(qualityPlants, "red", "amber"),
@@ -135,7 +141,7 @@ function buildPillars(): Pillar[] {
     },
     {
       id: "cost", name: "Cost", icon: <IndianRupee className="size-3.5" />,
-      heroValue: "+2.4", heroUnit: "%", heroLabel: "Group budget variance MTD",
+      heroValue: `${groupCost > 0 ? "+" : ""}${groupCost.toFixed(1)}`, heroUnit: "%", heroLabel: "Group budget variance MTD",
       heroDelta: "↑ 1.1% worsening vs last month",
       heroSeverity: "bad",
       badgeCount: countByStatus(costPlants, "red"),
@@ -162,7 +168,7 @@ function buildPillars(): Pillar[] {
     },
     {
       id: "sustainability", name: "Sustainability", icon: <Leaf className="size-3.5" />,
-      heroValue: "0.18", heroUnit: "tCO₂e/t", heroLabel: "Group carbon intensity",
+      heroValue: groupSust.toFixed(2), heroUnit: "tCO₂e/t", heroLabel: "Group carbon intensity",
       heroDelta: "↓ 8% YoY · -30% target by 2030",
       badgeCount: countByStatus(sustPlants, "red", "amber"),
       badgeLabel: "off track", badgeStatus: worstStatus(sustPlants),
@@ -182,7 +188,8 @@ type DrillHandler = (plantCode?: string) => void;
 
 function CXODashboard() {
   const loading = useInitialLoad(300);
-  const pillars = useMemo(buildPillars, []);
+  const { factor } = useShift();
+  const pillars = useMemo(() => buildPillars(factor), [factor]);
   const navigate = useNavigate();
 
   const drillTo = useCallback(

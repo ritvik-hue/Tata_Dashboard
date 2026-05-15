@@ -48,16 +48,11 @@ type PersonaCtx = { persona: Persona; setPersona: (p: Persona) => void; hydrated
 const Ctx = createContext<PersonaCtx | null>(null);
 
 export function PersonaProvider({ children }: { children: ReactNode }) {
+  // Persona switcher is hidden from the UI for now; the system stays in place
+  // but is locked to CXO. The localStorage hydration is intentionally skipped
+  // so a stale saved value doesn't override the default.
   const [persona, setPersonaState] = useState<Persona>("cxo");
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
-    const saved = typeof window !== "undefined"
-      ? (window.localStorage.getItem("persona") as Persona | null)
-      : null;
-    if (saved && PERSONAS[saved]) setPersonaState(saved);
-    setHydrated(true);
-  }, []);
+  const [hydrated] = useState(true);
 
   const setPersona = (p: Persona) => {
     setPersonaState(p);

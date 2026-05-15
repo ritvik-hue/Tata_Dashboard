@@ -7,11 +7,15 @@ import { PanelLeft, PanelLeftClose } from "lucide-react";
 import appCss from "../styles.css?url";
 import { ThemeProvider } from "@/lib/theme";
 import { PersonaProvider } from "@/lib/persona";
+import { ShiftProvider } from "@/lib/shift";
 import { AppSidebar } from "@/components/AppSidebar";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { ProfileSwitcher } from "@/components/ProfileSwitcher";
 import { PersonaLandingRedirect } from "@/components/PersonaLandingRedirect";
+import { ShiftSelector } from "@/components/ShiftSelector";
+import { LastUpdated } from "@/components/LastUpdated";
 import { Toaster } from "@/components/ui/sonner";
+// ProfileSwitcher and ThemeToggle hidden for now; keep imports off so the bundle stays lean.
+// import { ProfileSwitcher } from "@/components/ProfileSwitcher";
+// import { ThemeToggle } from "@/components/ThemeToggle";
 
 function NotFoundComponent() {
   return (
@@ -99,17 +103,19 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <PersonaProvider>
-          <PersonaLandingRedirect />
-          <div className="flex min-h-screen w-full bg-background text-foreground">
-            <AppSidebar collapsed={collapsed} />
-            <div className="flex-1 flex flex-col min-w-0">
-              <Header collapsed={collapsed} onToggle={toggle} />
-              <main className="flex-1 min-w-0">
-                <Outlet />
-              </main>
+          <ShiftProvider>
+            <PersonaLandingRedirect />
+            <div className="flex min-h-screen w-full bg-background text-foreground">
+              <AppSidebar collapsed={collapsed} />
+              <div className="flex-1 flex flex-col min-w-0">
+                <Header collapsed={collapsed} onToggle={toggle} />
+                <main className="flex-1 min-w-0">
+                  <Outlet />
+                </main>
+              </div>
             </div>
-          </div>
-          <Toaster richColors position="top-right" />
+            <Toaster richColors position="top-right" />
+          </ShiftProvider>
         </PersonaProvider>
       </ThemeProvider>
     </QueryClientProvider>
@@ -127,16 +133,9 @@ function Header({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => v
       >
         {collapsed ? <PanelLeft className="size-4" /> : <PanelLeftClose className="size-4" />}
       </button>
-      <div className="text-sm">
-        <span className="text-muted-foreground">Plant:</span>{" "}
-        <span className="font-medium">Pune Plant</span>
-        <span className="mx-2 text-muted-foreground">·</span>
-        <span className="text-muted-foreground">Shift:</span>{" "}
-        <span className="font-medium">A · 06:00–14:00</span>
-      </div>
-      <div className="ml-auto flex items-center gap-2">
-        <ProfileSwitcher />
-        <ThemeToggle />
+      <ShiftSelector />
+      <div className="ml-auto flex items-center gap-3">
+        <LastUpdated />
       </div>
     </header>
   );
