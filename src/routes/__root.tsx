@@ -10,6 +10,7 @@ import { PersonaProvider } from "@/lib/persona";
 import { AppSidebar } from "@/components/AppSidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ProfileSwitcher } from "@/components/ProfileSwitcher";
+import { PersonaLandingRedirect } from "@/components/PersonaLandingRedirect";
 import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
@@ -98,6 +99,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <PersonaProvider>
+          <PersonaLandingRedirect />
           <div className="flex min-h-screen w-full bg-background text-foreground">
             <AppSidebar collapsed={collapsed} />
             <div className="flex-1 flex flex-col min-w-0">

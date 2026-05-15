@@ -44,17 +44,19 @@ export const PERSONAS: Record<Persona, PersonaConfig> = {
 
 export const PERSONA_ORDER: Persona[] = ["cxo", "plant-head", "supervisor", "operator"];
 
-type PersonaCtx = { persona: Persona; setPersona: (p: Persona) => void };
+type PersonaCtx = { persona: Persona; setPersona: (p: Persona) => void; hydrated: boolean };
 const Ctx = createContext<PersonaCtx | null>(null);
 
 export function PersonaProvider({ children }: { children: ReactNode }) {
   const [persona, setPersonaState] = useState<Persona>("cxo");
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     const saved = typeof window !== "undefined"
       ? (window.localStorage.getItem("persona") as Persona | null)
       : null;
     if (saved && PERSONAS[saved]) setPersonaState(saved);
+    setHydrated(true);
   }, []);
 
   const setPersona = (p: Persona) => {
@@ -62,7 +64,7 @@ export function PersonaProvider({ children }: { children: ReactNode }) {
     try { window.localStorage.setItem("persona", p); } catch { /* ignore */ }
   };
 
-  return <Ctx.Provider value={{ persona, setPersona }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ persona, setPersona, hydrated }}>{children}</Ctx.Provider>;
 }
 
 export function usePersona() {
