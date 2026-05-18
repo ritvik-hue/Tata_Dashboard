@@ -7,7 +7,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChevronRight, Zap, Package, AlertTriangle, Gauge, Droplet, Activity, Calendar } from "lucide-react";
-import { PLANTS, LINES, MACHINES, lineById, plantById } from "@/lib/mock-data";
+import { PLANTS, LINES, MACHINES, lineById, plantById, plantTrend } from "@/lib/mock-data";
+import { PlantTrendChart } from "@/components/PlantTrendChart";
+import { PlantRanking } from "@/components/PlantRanking";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { PlantSelector } from "@/components/PlantSelector";
 import { LineCarousel } from "@/components/LineCarousel";
@@ -162,7 +164,6 @@ function MaintenancePage() {
       {/* Row 1 — title + plant filter */}
       <div className="flex items-center gap-3 flex-wrap">
         <h1 className="text-xl font-semibold tracking-tight">Maintenance & EMS</h1>
-        {plantId && <span className="text-xs text-muted-foreground">{plantById(plantId)?.name}</span>}
         <PlantSelector value={plantId} onChange={setPlant} label="" />
       </div>
 
@@ -312,84 +313,47 @@ function PlantComparisonStrip({ tree, onPick }: { tree: Row[]; onPick: (id: stri
     water: p.kpi.water,
   }));
   const avgSEC = rows.reduce((s, r) => s + r.sec, 0) / rows.length;
-  const sorted = [...rows].sort((a, b) => a.sec - b.sec);
-  const best = sorted[0];
-  const worst = sorted[sorted.length - 1];
-
-  const chartOptions: Highcharts.Options = {
-    chart: { type: "bar", backgroundColor: "transparent", height: 220 },
-    title: { text: undefined },
-    xAxis: {
-      categories: rows.map((r) => r.plant.name.replace(" Plant", "")),
-      labels: { style: { fontSize: "11px" } },
-    },
-    yAxis: {
-      title: { text: "Wh / unit", style: { fontSize: "10px" } },
-      labels: { style: { fontSize: "10px" } },
-      plotLines: [{ value: avgSEC, color: "#888", dashStyle: "Dash", width: 1, label: { text: `avg ${avgSEC.toFixed(1)}`, style: { fontSize: "9px" } } }],
-    },
-    legend: { enabled: false },
-    tooltip: { pointFormat: "<b>{point.y:.1f} Wh/unit</b><br/><span style=\"font-size:9px;color:#888\">click to drill in</span>" },
-    plotOptions: {
-      bar: {
-        borderRadius: 3,
-        cursor: "pointer",
-        dataLabels: { enabled: true, format: "{y:.0f}", style: { fontSize: "10px" } },
-        point: {
-          events: {
-            click: function () {
-              const pid = (this as Highcharts.Point & { custom?: { plantId?: string } }).custom?.plantId;
-              if (pid) onPick(pid);
-            },
-          },
-        },
-      },
-    },
-    series: [{
-      type: "bar",
-      name: "SEC",
-      data: rows.map((r) => ({
-        y: r.sec,
-        color: r.sec <= avgSEC - 50 ? "#10b981" : r.sec >= avgSEC + 50 ? "#ef4444" : "#3b82f6",
-        custom: { plantId: r.plant.id },
-      })),
-    }],
-    credits: { enabled: false },
-  };
+  const secTrend = (() => {
+    const baseline: Record<string, number> = {};
+    rows.forEach((r) => { baseline[r.plant.id] = r.sec; });
+    return plantTrend(baseline, { days: 30, variance: 0.08, seed: 53, decimals: 1 });
+  })();
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <Card className="bg-surface lg:col-span-2">
         <CardContent className="pt-4">
           <div className="flex items-center justify-between mb-2">
-            <div className="text-sm font-medium">Specific Energy Consumption · by Plant</div>
-            <span className="text-[10px] uppercase tracking-wider text-muted-foreground">lower = better</span>
+            <div className="text-sm font-medium">Specific Energy Consumption · last 30 days · by plant</div>
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Wh / unit · lower = better</span>
           </div>
-          <HighchartsReact highcharts={Highcharts} options={chartOptions} />
+          <PlantTrendChart
+            data={secTrend}
+            plants={rows.map((r) => ({ id: r.plant.id, name: r.plant.name, code: r.plant.name.replace(" Plant", "") }))}
+            yDomain={["auto", "auto"]}
+            yFormat={(v) => `${Math.round(v)}`}
+            valueFormat={(v) => `${v.toFixed(1)} Wh/unit`}
+            ucl={+(avgSEC * 1.2).toFixed(1)}
+            lcl={+(avgSEC * 0.8).toFixed(1)}
+            height={240}
+          />
         </CardContent>
       </Card>
-      <div className="space-y-3">
-        <Card className="bg-surface">
-          <CardContent className="pt-4">
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Most Efficient</div>
-            <button onClick={() => onPick(best.plant.id)} className="text-left w-full">
-              <div className="text-base font-semibold mt-1 hover:text-primary transition">{best.plant.name}</div>
-              <div className="num text-2xl font-semibold text-status-running mt-1">{best.sec.toFixed(0)}</div>
-              <div className="text-[10px] uppercase tracking-wider text-status-running">Wh/unit · PF {best.pf.toFixed(2)}</div>
-            </button>
-          </CardContent>
-        </Card>
-        <Card className="bg-surface">
-          <CardContent className="pt-4">
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Most Energy-Hungry</div>
-            <button onClick={() => onPick(worst.plant.id)} className="text-left w-full">
-              <div className="text-base font-semibold mt-1 hover:text-primary transition">{worst.plant.name}</div>
-              <div className="num text-2xl font-semibold text-status-warning mt-1">{worst.sec.toFixed(0)}</div>
-              <div className="text-[10px] uppercase tracking-wider text-status-warning">Wh/unit · {worst.wasted.toLocaleString()} kWh wasted</div>
-            </button>
-          </CardContent>
-        </Card>
-      </div>
+      <PlantRanking
+        title="Plant Ranking · SEC"
+        hint="most efficient → most energy-hungry"
+        onPick={onPick}
+        lowerIsBetter
+        rows={rows.map((r) => ({
+          plantId: r.plant.id,
+          name: r.plant.name,
+          location: r.plant.subtitle,
+          value: r.sec,
+          formatted: `${r.sec.toFixed(0)} Wh/u`,
+          meta: `PF ${r.pf.toFixed(2)}`,
+          trend: secTrend.map((p) => p[r.plant.id] as number),
+        }))}
+      />
     </div>
   );
 }

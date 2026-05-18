@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { z } from "zod";
-import { PLANTS, plantById, LINES as MD_LINES } from "@/lib/mock-data";
+import { PLANTS, plantById, LINES as MD_LINES, plantTrend } from "@/lib/mock-data";
+import { PlantTrendChart } from "@/components/PlantTrendChart";
+import { PlantRanking } from "@/components/PlantRanking";
 import { PlantSelector } from "@/components/PlantSelector";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -21,8 +23,8 @@ import {
   type ProdLine, type ProdMachine, type Recommendation, type RecCategory, type RecPriority,
 } from "@/data/production";
 import {
-  ResponsiveContainer, LineChart, Line, AreaChart, Area, BarChart, Bar, Cell,
-  XAxis, YAxis, Tooltip, CartesianGrid, Legend, ComposedChart, ReferenceLine,
+  ResponsiveContainer, LineChart, Line, AreaChart, Area,
+  XAxis, YAxis, Tooltip, CartesianGrid, Legend, ComposedChart,
 } from "recharts";
 import {
   Activity, AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Clock,
@@ -54,7 +56,6 @@ function ProductionPage() {
     <div className="p-6 space-y-4">
       <div className="flex items-center gap-3 flex-wrap">
         <h1 className="text-xl font-semibold tracking-tight">Production</h1>
-        {plantId && <span className="text-xs text-muted-foreground">{plantById(plantId)?.name}</span>}
         <PlantSelector value={plantId} onChange={setPlant} label="" />
       </div>
 
@@ -120,17 +121,11 @@ function AllPlantsLiveView() {
   const totalAlerts = rows.reduce((s, r) => s + r.alerts, 0);
   const attain = totalTarget ? totalOutput / totalTarget : 0;
 
-  const sorted = [...rows].sort((a, b) => b.oee - a.oee);
-  const best = sorted[0];
-  const worst = sorted[sorted.length - 1];
-  const chartData = rows.map((r) => ({
-    id: r.plant.id,
-    plant: r.plant.name.replace(" Plant", ""),
-    OEE: r.oee,
-    fill: r.oee >= groupOEE + 0.02 ? "var(--chart-fill-green)"
-      : r.oee <= groupOEE - 0.02 ? "var(--chart-fill-amber)"
-      : "var(--primary)",
-  }));
+  const trendData = useMemo(() => {
+    const baseline: Record<string, number> = {};
+    rows.forEach((r) => { baseline[r.plant.id] = r.oee * 100; });
+    return plantTrend(baseline, { days: 30, variance: 0.07, seed: 11, decimals: 1 });
+  }, [rows]);
 
   return (
     <div className="space-y-4">
@@ -170,67 +165,40 @@ function AllPlantsLiveView() {
         <Card className="lg:col-span-2 bg-surface">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
-              <CardTitle className="text-sm">OEE by Plant</CardTitle>
+              <CardTitle className="text-sm">OEE · last 30 days · by plant</CardTitle>
               <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                Avg {pct(groupOEE)}
+                Group avg {pct(groupOEE)}
               </span>
             </div>
           </CardHeader>
           <CardContent>
-            <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="plant" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                  <YAxis
-                    domain={[0, 1]}
-                    tickFormatter={(v) => `${Math.round(v * 100)}%`}
-                    tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
-                  />
-                  <Tooltip
-                    contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
-                    formatter={(v: number) => `${(v * 100).toFixed(1)}%`}
-                  />
-                  <ReferenceLine y={groupOEE} stroke="var(--muted-foreground)" strokeDasharray="3 3" />
-                  <Bar
-                    dataKey="OEE"
-                    radius={[4, 4, 0, 0]}
-                    barSize={28}
-                    cursor="pointer"
-                    onClick={(d: { id?: string }) => d?.id && setPlant(d.id)}
-                  >
-                    {chartData.map((d, i) => <Cell key={i} fill={d.fill} />)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <PlantTrendChart
+              data={trendData}
+              plants={rows.map((r) => ({ id: r.plant.id, name: r.plant.name, code: r.plant.name.replace(" Plant", "") }))}
+              yDomain={[40, 100]}
+              yFormat={(v) => `${Math.round(v)}%`}
+              valueFormat={(v) => `${v.toFixed(1)}%`}
+              ucl={85}
+              lcl={65}
+              height={240}
+            />
           </CardContent>
         </Card>
 
-        <div className="space-y-3">
-          <Card className="bg-surface">
-            <CardHeader className="pb-2"><CardTitle className="text-sm">Best Plant</CardTitle></CardHeader>
-            <CardContent>
-              <button onClick={() => setPlant(best.plant.id)} className="text-left w-full">
-                <div className="text-xs text-muted-foreground">{best.plant.location}</div>
-                <div className="text-base font-semibold mt-0.5 hover:text-primary transition">{best.plant.name}</div>
-                <div className="num text-2xl font-semibold text-status-running mt-1">{pct(best.oee)}</div>
-                <div className="text-[10px] uppercase tracking-wider text-status-running">OEE · {best.product}</div>
-              </button>
-            </CardContent>
-          </Card>
-          <Card className="bg-surface">
-            <CardHeader className="pb-2"><CardTitle className="text-sm">Lowest Plant</CardTitle></CardHeader>
-            <CardContent>
-              <button onClick={() => setPlant(worst.plant.id)} className="text-left w-full">
-                <div className="text-xs text-muted-foreground">{worst.plant.location}</div>
-                <div className="text-base font-semibold mt-0.5 hover:text-primary transition">{worst.plant.name}</div>
-                <div className="num text-2xl font-semibold text-status-warning mt-1">{pct(worst.oee)}</div>
-                <div className="text-[10px] uppercase tracking-wider text-status-warning">OEE · {worst.alerts} open alert{worst.alerts === 1 ? "" : "s"}</div>
-              </button>
-            </CardContent>
-          </Card>
-        </div>
+        <PlantRanking
+          title="Plant Ranking · OEE"
+          hint="best → worst"
+          onPick={setPlant}
+          rows={rows.map((r) => ({
+            plantId: r.plant.id,
+            name: r.plant.name,
+            location: r.plant.location,
+            value: r.oee,
+            formatted: pct(r.oee),
+            meta: r.product,
+            trend: trendData.map((p) => p[r.plant.id] as number),
+          }))}
+        />
       </div>
 
       <Card className="bg-surface">

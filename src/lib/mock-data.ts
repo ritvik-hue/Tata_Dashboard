@@ -233,13 +233,48 @@ export interface SafetyKPI {
   expiredPermits: number;
   trainingCurrent: number; // %
   drillCurrent: boolean;
+  violations30d: number;   // PPE / permit / SOP violations logged in last 30 days
+  incidents30d: number;    // first-aid + recordable safety incidents in last 30 days
 }
 export const SAFETY_BY_PLANT: Record<string, SafetyKPI> = {
-  P1: { daysSinceLTI: 412, ltifr: 0.32, nearMiss: 38, ppe: 96, openCAPA: 3, overdueCAPA: 0, activePermits: 4, expiredPermits: 0, trainingCurrent: 98, drillCurrent: true  },
-  P2: { daysSinceLTI: 295, ltifr: 0.58, nearMiss: 28, ppe: 94, openCAPA: 4, overdueCAPA: 1, activePermits: 3, expiredPermits: 0, trainingCurrent: 96, drillCurrent: true  },
-  P3: { daysSinceLTI: 198, ltifr: 0.71, nearMiss: 32, ppe: 92, openCAPA: 5, overdueCAPA: 1, activePermits: 5, expiredPermits: 0, trainingCurrent: 94, drillCurrent: true  },
-  P4: { daysSinceLTI: 76,  ltifr: 1.42, nearMiss: 18, ppe: 84, openCAPA: 8, overdueCAPA: 3, activePermits: 6, expiredPermits: 1, trainingCurrent: 87, drillCurrent: false },
-  P5: { daysSinceLTI: 247, ltifr: 0.45, nearMiss: 34, ppe: 95, openCAPA: 2, overdueCAPA: 0, activePermits: 3, expiredPermits: 0, trainingCurrent: 97, drillCurrent: true  },
+  P1: { daysSinceLTI: 412, ltifr: 0.32, nearMiss: 38, ppe: 96, openCAPA: 3, overdueCAPA: 0, activePermits: 4, expiredPermits: 0, trainingCurrent: 98, drillCurrent: true,  violations30d: 4,  incidents30d: 1 },
+  P2: { daysSinceLTI: 295, ltifr: 0.58, nearMiss: 28, ppe: 94, openCAPA: 4, overdueCAPA: 1, activePermits: 3, expiredPermits: 0, trainingCurrent: 96, drillCurrent: true,  violations30d: 6,  incidents30d: 2 },
+  P3: { daysSinceLTI: 198, ltifr: 0.71, nearMiss: 32, ppe: 92, openCAPA: 5, overdueCAPA: 1, activePermits: 5, expiredPermits: 0, trainingCurrent: 94, drillCurrent: true,  violations30d: 9,  incidents30d: 3 },
+  P4: { daysSinceLTI: 76,  ltifr: 1.42, nearMiss: 18, ppe: 84, openCAPA: 8, overdueCAPA: 3, activePermits: 6, expiredPermits: 1, trainingCurrent: 87, drillCurrent: false, violations30d: 22, incidents30d: 8 },
+  P5: { daysSinceLTI: 247, ltifr: 0.45, nearMiss: 34, ppe: 95, openCAPA: 2, overdueCAPA: 0, activePermits: 3, expiredPermits: 0, trainingCurrent: 97, drillCurrent: true,  violations30d: 3,  incidents30d: 1 },
+};
+
+// ─── Quality per plant ─────────────────────────────────────────────────────
+export interface QualityKPI {
+  fpy: number;          // first-pass yield %
+  rejectRate: number;   // %
+  holds: number;        // batches on QA hold
+  complaints: number;   // open customer complaints (last 30d)
+  labPass: number;      // % lab samples passing first time
+  topDefect: string;
+}
+export const QUALITY_BY_PLANT: Record<string, QualityKPI> = {
+  P1: { fpy: 96.8, rejectRate: 1.4, holds: 2, complaints: 1, labPass: 97.6, topDefect: "Seal leak" },
+  P2: { fpy: 96.5, rejectRate: 1.6, holds: 3, complaints: 2, labPass: 96.8, topDefect: "Under-fill" },
+  P3: { fpy: 95.1, rejectRate: 2.1, holds: 4, complaints: 3, labPass: 95.4, topDefect: "Cap torque" },
+  P4: { fpy: 93.4, rejectRate: 3.8, holds: 7, complaints: 6, labPass: 91.2, topDefect: "Under-weight" },
+  P5: { fpy: 97.2, rejectRate: 1.2, holds: 1, complaints: 1, labPass: 98.1, topDefect: "Label skew" },
+};
+
+// ─── Cost per plant ────────────────────────────────────────────────────────
+export interface CostKPI {
+  budgetVar: number;    // % vs plan, +ve = over budget
+  materialVar: number;  // %
+  energyVar: number;    // %
+  laborVar: number;     // %
+  otHours: number;      // overtime hours MTD
+}
+export const COST_BY_PLANT: Record<string, CostKPI> = {
+  P1: { budgetVar: -0.8, materialVar: -1.2, energyVar:  0.4, laborVar: -0.6, otHours:  84 },
+  P2: { budgetVar:  1.6, materialVar:  1.8, energyVar:  1.2, laborVar:  0.9, otHours: 142 },
+  P3: { budgetVar:  2.4, materialVar:  2.1, energyVar:  2.8, laborVar:  1.1, otHours: 168 },
+  P4: { budgetVar:  6.2, materialVar:  5.4, energyVar:  6.8, laborVar:  3.6, otHours: 312 },
+  P5: { budgetVar: -1.2, materialVar: -1.8, energyVar: -0.5, laborVar: -0.4, otHours:  64 },
 };
 
 export const DOWNTIME_EVENTS: DowntimeEvent[] = [
@@ -456,6 +491,52 @@ export const trendData = (days = 7) =>
     Q: 0.96 + Math.sin(i / 3) * 0.02,
     OEE: (0.85 + Math.sin(i) * 0.06) * (0.88 + Math.cos(i / 2) * 0.05) * (0.96 + Math.sin(i / 3) * 0.02),
   }));
+
+// ─── Per-plant brand colors (consistent across every dashboard) ─────────────
+export const PLANT_COLOR: Record<string, string> = {
+  P1: "#00AAFF", // Pune — azure
+  P2: "#3CC2C0", // Indore — teal
+  P3: "#A78BFA", // Nashik — violet
+  P4: "#F1893F", // Mumbai — brand orange
+  P5: "#4ADE80", // Bangalore — green
+};
+
+// ─── 30-day per-plant trend generator (deterministic) ──────────────────────
+// baseline per plant + small noise around it. Used for multi-line trend charts.
+export interface PlantTrendPoint { date: string; label: string; group: number; [pid: string]: number | string; }
+export function plantTrend(
+  baseline: Record<string, number>,
+  opts: { days?: number; variance?: number; seed?: number; aggregate?: "avg" | "sum"; decimals?: number } = {},
+): PlantTrendPoint[] {
+  const { days = 30, variance = 0.06, seed = 1, aggregate = "avg", decimals = 2 } = opts;
+  // Stable pseudo-random — seed-based, no Math.random for SSR.
+  const rand = (n: number) => {
+    const x = Math.sin(n * 9301 + seed * 49297) * 233280;
+    return x - Math.floor(x);
+  };
+  const round = (v: number) => +v.toFixed(decimals);
+  const pids = Object.keys(baseline);
+  const out: PlantTrendPoint[] = [];
+  for (let i = 0; i < days; i++) {
+    const dayIdx = days - 1 - i;
+    const ts = now - dayIdx * 86_400_000;
+    const d = new Date(ts);
+    const label = `${d.getDate().toString().padStart(2, "0")}/${(d.getMonth() + 1).toString().padStart(2, "0")}`;
+    const point: PlantTrendPoint = { date: d.toISOString().slice(0, 10), label, group: 0 };
+    let total = 0;
+    pids.forEach((pid, idx) => {
+      const base = baseline[pid];
+      const wave = Math.sin((i + idx * 1.7) / 3.2) * variance * 0.5;
+      const noise = (rand(idx * 31 + i * 7) - 0.5) * variance;
+      const v = round(base + base * (wave + noise));
+      point[pid] = v;
+      total += v;
+    });
+    point.group = aggregate === "sum" ? round(total) : round(total / pids.length);
+    out.push(point);
+  }
+  return out;
+}
 
 export const downtimePareto = () => {
   const buckets: Record<string, number> = {};

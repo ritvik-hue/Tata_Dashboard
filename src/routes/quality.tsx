@@ -4,12 +4,14 @@ import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  PLANTS, LINES, MACHINES, REJECTION_EVENTS, lineById, plantById,
+  PLANTS, LINES, MACHINES, REJECTION_EVENTS, PLAN, lineById, plantById, plantTrend,
 } from "@/lib/mock-data";
 import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
-  PieChart, Pie, Cell, Legend, ReferenceLine,
+  ResponsiveContainer, Tooltip,
+  PieChart, Pie, Cell, Legend,
 } from "recharts";
+import { PlantTrendChart } from "@/components/PlantTrendChart";
+import { PlantRanking } from "@/components/PlantRanking";
 import { ShieldCheck, XOctagon, AlertTriangle, ArrowRight, Factory } from "lucide-react";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { PlantSelector } from "@/components/PlantSelector";
@@ -41,7 +43,6 @@ function QualityPage() {
     <div className="p-6 space-y-4">
       <div className="flex items-center gap-3 flex-wrap">
         <h1 className="text-xl font-semibold tracking-tight">Quality</h1>
-        {plantId && <span className="text-xs text-muted-foreground">{plantById(plantId)?.name}</span>}
         <PlantSelector value={plantId} onChange={setPlant} label="" />
       </div>
 
@@ -103,56 +104,47 @@ function AllPlantsLive({ onPickPlant }: { onPickPlant: (id: string) => void }) {
   const totalRejects = rows.reduce((s, r) => s + r.rejects, 0);
   const totalScrap = rows.reduce((s, r) => s + r.scrap, 0);
   const totalRework = rows.reduce((s, r) => s + r.rework, 0);
+  const totalProduced = PLAN
+    .filter((pl) => pl.status === "active" || pl.status === "completed")
+    .reduce((s, pl) => s + pl.actualQty, 0);
+  const totalPassed = Math.max(0, totalProduced - totalRejects);
 
-  const sorted = [...rows].sort((a, b) => b.fpy - a.fpy);
-  const best = sorted[0];
-  const worst = sorted[sorted.length - 1];
-
-  const chartData = rows.map((r) => ({
-    id: r.plant.id,
-    plant: r.plant.name.replace(" Plant", ""),
-    FPY: +r.fpy.toFixed(1),
-    fill: r.status === "red" ? "var(--chart-fill-red)"
-      : r.status === "amber" ? "var(--chart-fill-amber)"
-      : "var(--chart-fill-green)",
-  }));
+  const fpyTrend = useMemo(() => {
+    const baseline: Record<string, number> = {};
+    rows.forEach((r) => { baseline[r.plant.id] = r.fpy; });
+    return plantTrend(baseline, { days: 30, variance: 0.04, seed: 23, decimals: 1 });
+  }, [rows]);
 
   const pieData = [
+    { name: "Passed", value: totalPassed, color: "var(--status-running)" },
     { name: "Scrap",  value: totalScrap,  color: "var(--status-down)" },
     { name: "Rework", value: totalRework, color: "var(--status-warning)" },
   ];
 
   return (
     <>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         <KpiCard
-          label="Group FPY"
+          label="First Pass Yield"
           value={`${groupFPY.toFixed(1)}%`}
           accent={groupFPY >= 97 ? "running" : groupFPY >= 95 ? "warning" : "down"}
           icon={<ShieldCheck className="size-4" />}
           hint="target ≥97%"
         />
         <KpiCard
-          label="Total Rejection"
+          label="Passed"
+          value={totalPassed.toLocaleString()}
+          unit="units"
+          accent="running"
+          hint={`${((totalPassed / Math.max(1, totalProduced)) * 100).toFixed(1)}% of output`}
+        />
+        <KpiCard
+          label="Rejected"
           value={totalRejects.toLocaleString()}
           unit="units"
           accent="down"
           icon={<XOctagon className="size-4" />}
-          hint={`${rows.reduce((s, r) => s + r.events, 0)} events logged`}
-        />
-        <KpiCard
-          label="Scrap"
-          value={totalScrap.toString()}
-          unit="units"
-          accent="down"
-          hint={`${((totalScrap / Math.max(1, totalRejects)) * 100).toFixed(0)}% of rejection`}
-        />
-        <KpiCard
-          label="Rework"
-          value={totalRework.toString()}
-          unit="units"
-          accent="warning"
-          hint={`${((totalRework / Math.max(1, totalRejects)) * 100).toFixed(0)}% of rejection`}
+          hint={`${totalScrap} scrap · ${totalRework} rework · ${rows.reduce((s, r) => s + r.events, 0)} events`}
         />
       </div>
 
@@ -160,41 +152,28 @@ function AllPlantsLive({ onPickPlant }: { onPickPlant: (id: string) => void }) {
         <Card className="lg:col-span-2 bg-surface">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
-              <CardTitle className="text-sm">First-Pass Yield · by Plant</CardTitle>
+              <CardTitle className="text-sm">First-Pass Yield · last 30 days · by plant</CardTitle>
               <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
                 Avg {groupFPY.toFixed(1)}% · target 97%
               </span>
             </div>
           </CardHeader>
           <CardContent>
-            <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="plant" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                  <YAxis domain={[90, 100]} tickFormatter={(v) => `${v}%`} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                  <Tooltip
-                    contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
-                    formatter={(v: number) => `${v.toFixed(1)}%`}
-                  />
-                  <ReferenceLine y={97} stroke="var(--status-running)" strokeDasharray="3 3" />
-                  <Bar
-                    dataKey="FPY"
-                    radius={[4, 4, 0, 0]}
-                    barSize={28}
-                    cursor="pointer"
-                    onClick={(d: { id?: string }) => d?.id && onPickPlant(d.id)}
-                  >
-                    {chartData.map((d, i) => <Cell key={i} fill={d.fill} />)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <PlantTrendChart
+              data={fpyTrend}
+              plants={rows.map((r) => ({ id: r.plant.id, name: r.plant.name, code: r.plant.name.replace(" Plant", "") }))}
+              yDomain={[90, 100]}
+              yFormat={(v) => `${Math.round(v)}%`}
+              valueFormat={(v) => `${v.toFixed(1)}%`}
+              ucl={99}
+              lcl={95}
+              height={240}
+            />
           </CardContent>
         </Card>
 
         <Card className="bg-surface">
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Scrap vs Rework · Group</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Output mix · Group</CardTitle></CardHeader>
           <CardContent>
             <div className="h-44">
               <ResponsiveContainer width="100%" height="100%">
@@ -202,43 +181,46 @@ function AllPlantsLive({ onPickPlant }: { onPickPlant: (id: string) => void }) {
                   <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={36} outerRadius={62} paddingAngle={2}>
                     {pieData.map((d, i) => <Cell key={i} fill={d.color} />)}
                   </Pie>
-                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }} />
+                  <Tooltip
+                    contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
+                    formatter={(v: number) => v.toLocaleString()}
+                  />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-center mt-2">
-              <div><div className="num text-lg font-semibold text-status-down">{totalScrap}</div><div className="text-[9px] uppercase tracking-wider text-muted-foreground">Scrap</div></div>
-              <div><div className="num text-lg font-semibold text-status-warning">{totalRework}</div><div className="text-[9px] uppercase tracking-wider text-muted-foreground">Rework</div></div>
+            <div className="grid grid-cols-3 gap-2 text-center mt-2">
+              <div>
+                <div className="num text-lg font-semibold text-status-running">{totalPassed.toLocaleString()}</div>
+                <div className="text-[9px] uppercase tracking-wider text-muted-foreground">Passed</div>
+              </div>
+              <div>
+                <div className="num text-lg font-semibold text-status-down">{totalScrap}</div>
+                <div className="text-[9px] uppercase tracking-wider text-muted-foreground">Scrap</div>
+              </div>
+              <div>
+                <div className="num text-lg font-semibold text-status-warning">{totalRework}</div>
+                <div className="text-[9px] uppercase tracking-wider text-muted-foreground">Rework</div>
+              </div>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card className="bg-surface">
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Best Plant</CardTitle></CardHeader>
-          <CardContent>
-            <button onClick={() => onPickPlant(best.plant.id)} className="text-left w-full">
-              <div className="text-xs text-muted-foreground">{best.plant.location}</div>
-              <div className="text-base font-semibold mt-0.5 hover:text-primary transition">{best.plant.name}</div>
-              <div className="num text-2xl font-semibold text-status-running mt-1">{best.fpy.toFixed(1)}%</div>
-              <div className="text-[10px] uppercase tracking-wider text-status-running">FPY · {best.product}</div>
-            </button>
-          </CardContent>
-        </Card>
-        <Card className="bg-surface">
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Lowest Plant</CardTitle></CardHeader>
-          <CardContent>
-            <button onClick={() => onPickPlant(worst.plant.id)} className="text-left w-full">
-              <div className="text-xs text-muted-foreground">{worst.plant.location}</div>
-              <div className="text-base font-semibold mt-0.5 hover:text-primary transition">{worst.plant.name}</div>
-              <div className="num text-2xl font-semibold text-status-warning mt-1">{worst.fpy.toFixed(1)}%</div>
-              <div className="text-[10px] uppercase tracking-wider text-status-warning">FPY · top reason "{worst.topReason}"</div>
-            </button>
-          </CardContent>
-        </Card>
-      </div>
+      <PlantRanking
+        title="Plant Ranking · First-Pass Yield"
+        hint="best → worst"
+        onPick={onPickPlant}
+        rows={rows.map((r) => ({
+          plantId: r.plant.id,
+          name: r.plant.name,
+          location: r.plant.location,
+          value: r.fpy,
+          formatted: `${r.fpy.toFixed(1)}%`,
+          meta: r.topReason && r.topReason !== "—" ? `top: ${r.topReason}` : r.product,
+          trend: fpyTrend.map((p) => p[r.plant.id] as number),
+        }))}
+      />
 
       <Card className="bg-surface">
         <CardHeader className="pb-2"><CardTitle className="text-sm">Plants · drill down</CardTitle></CardHeader>
@@ -314,14 +296,23 @@ function SinglePlantLive({ plantId }: { plantId: string }) {
   }, [plantId, lineId]);
 
   const totals = rejEvents.reduce((acc, e) => { acc[e.category] += e.qty; return acc; }, { scrap: 0, rework: 0 });
+  const totalRej = totals.scrap + totals.rework;
+  const activeLineIds = lineId
+    ? new Set([lineId])
+    : new Set(LINES.filter((l) => l.plantId === plantId).map((l) => l.id));
+  const totalProduced = PLAN
+    .filter((pl) => activeLineIds.has(pl.lineId) && (pl.status === "active" || pl.status === "completed"))
+    .reduce((s, pl) => s + pl.actualQty, 0);
+  const totalPassed = Math.max(0, totalProduced - totalRej);
+
   const pieData = [
+    { name: "Passed", value: totalPassed,  color: "var(--status-running)" },
     { name: "Scrap",  value: totals.scrap,  color: "var(--status-down)" },
     { name: "Rework", value: totals.rework, color: "var(--status-warning)" },
   ];
   const perMachine: Record<string, number> = {};
   rejEvents.forEach((e) => { perMachine[e.machineId] = (perMachine[e.machineId] ?? 0) + e.qty; });
 
-  const totalRej = totals.scrap + totals.rework;
   const running = machines.filter((m) => m.status !== "idle" && m.status !== "down");
   const fpy = running.length ? (running.reduce((s, m) => s + m.quality, 0) / running.length) * 100 : 0;
 
@@ -338,16 +329,15 @@ function SinglePlantLive({ plantId }: { plantId: string }) {
         })}
       />
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         <KpiCard label={lineId ? "Line FPY" : "Plant FPY"} value={`${fpy.toFixed(1)}%`}
           accent={fpy >= 97 ? "running" : fpy >= 95 ? "warning" : "down"}
           icon={<ShieldCheck className="size-4" />} hint="target ≥97%" />
-        <KpiCard label="Rejection Today" value={totalRej.toString()} unit="units" accent="down"
-          icon={<XOctagon className="size-4" />} hint={`${rejEvents.length} events logged`} />
-        <KpiCard label="Scrap" value={totals.scrap.toString()} unit="units" accent="down"
-          hint={`${totalRej ? ((totals.scrap / totalRej) * 100).toFixed(0) : 0}% of rejection`} />
-        <KpiCard label="Rework" value={totals.rework.toString()} unit="units" accent="warning"
-          hint={`${totalRej ? ((totals.rework / totalRej) * 100).toFixed(0) : 0}% of rejection`} />
+        <KpiCard label="Passed" value={totalPassed.toLocaleString()} unit="units" accent="running"
+          hint={`${((totalPassed / Math.max(1, totalProduced)) * 100).toFixed(1)}% of output`} />
+        <KpiCard label="Rejected" value={totalRej.toString()} unit="units" accent="down"
+          icon={<XOctagon className="size-4" />}
+          hint={`${totals.scrap} scrap · ${totals.rework} rework · ${rejEvents.length} events`} />
       </div>
 
       <div className="grid lg:grid-cols-3 gap-4">
@@ -378,7 +368,7 @@ function SinglePlantLive({ plantId }: { plantId: string }) {
         </Card>
 
         <Card className="bg-surface">
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Scrap vs Rework</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Output mix</CardTitle></CardHeader>
           <CardContent>
             <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
@@ -386,14 +376,27 @@ function SinglePlantLive({ plantId }: { plantId: string }) {
                   <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={50} outerRadius={80} paddingAngle={2}>
                     {pieData.map((d, i) => <Cell key={i} fill={d.color} />)}
                   </Pie>
-                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }} />
+                  <Tooltip
+                    contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
+                    formatter={(v: number) => v.toLocaleString()}
+                  />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
-            <div className="mt-2 grid grid-cols-2 gap-2 text-center">
-              <div><div className="num text-xl font-semibold text-status-down">{totals.scrap}</div><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Scrap</div></div>
-              <div><div className="num text-xl font-semibold text-status-warning">{totals.rework}</div><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Rework</div></div>
+            <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+              <div>
+                <div className="num text-xl font-semibold text-status-running">{totalPassed.toLocaleString()}</div>
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Passed</div>
+              </div>
+              <div>
+                <div className="num text-xl font-semibold text-status-warning">{totals.rework}</div>
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Rework</div>
+              </div>
+              <div>
+                <div className="num text-xl font-semibold text-status-down">{totals.scrap}</div>
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Scrapped</div>
+              </div>
             </div>
           </CardContent>
         </Card>

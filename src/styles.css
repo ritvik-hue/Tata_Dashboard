@@ -191,6 +191,18 @@
   * { border-color: var(--color-border); }
   html, body { background-color: var(--color-background); color: var(--color-foreground); font-family: var(--font-sans); }
   .num, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  /* Dashboard-style chrome: no text selection (and hence no I-beam) anywhere
+     by default. Re-enable selection on form fields and anything that opts in
+     via the .selectable utility. */
+  body { user-select: none; -webkit-user-select: none; cursor: default; }
+  input, textarea, [contenteditable="true"], .selectable {
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: text;
+  }
+  button, [role="button"], a, label, summary { cursor: pointer; }
+  button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 }
 
 @layer utilities {

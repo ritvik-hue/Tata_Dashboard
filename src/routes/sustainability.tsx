@@ -7,8 +7,9 @@ import { Badge } from "@/components/ui/badge";
 import { KpiCard } from "@/components/KpiCard";
 import {
   PLANTS, LINES,
-  SUSTAINABILITY_BY_PLANT, plantById,
+  SUSTAINABILITY_BY_PLANT, plantById, plantTrend,
 } from "@/lib/mock-data";
+import { PlantTrendChart } from "@/components/PlantTrendChart";
 import {
   ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid,
   AreaChart, Area, ReferenceLine, LineChart, Line, Legend, PieChart, Pie,
@@ -59,7 +60,6 @@ function SustainabilityPage() {
     <div className="p-6 space-y-4">
       <div className="flex items-center gap-3 flex-wrap">
         <h1 className="text-xl font-semibold tracking-tight">Sustainability</h1>
-        {plant && <span className="text-xs text-muted-foreground">{plant.name}</span>}
         <PlantSelector value={plantId} onChange={setPlant} label="" />
       </div>
 
@@ -119,9 +119,11 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
     };
   });
 
-  const carbonChart = [...rows]
-    .sort((a, b) => a.carbon - b.carbon)
-    .map((r) => ({ id: r.plant.id, code: r.plant.name.replace(" Plant", ""), value: r.carbon, status: r.carbonStatus }));
+  const carbonTrend = useMemo(() => {
+    const baseline: Record<string, number> = {};
+    rows.forEach((r) => { baseline[r.plant.id] = r.carbon; });
+    return plantTrend(baseline, { days: 30, variance: 0.06, seed: 67, decimals: 3 });
+  }, [rows]);
 
   return (
     <>
@@ -163,36 +165,23 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
         <Card className="lg:col-span-2 bg-surface">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
-              <CardTitle className="text-sm">Carbon Intensity · Plant Ranking</CardTitle>
+              <CardTitle className="text-sm">Carbon Intensity · last 30 days · by plant</CardTitle>
               <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                Avg {groupCarbon} tCO₂e/t
+                Avg {groupCarbon} tCO₂e/t · lower = better
               </span>
             </div>
           </CardHeader>
           <CardContent>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={carbonChart} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="code" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                  <YAxis tickFormatter={(v) => v.toFixed(2)} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                  <Tooltip
-                    contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
-                    formatter={(v: number) => `${v.toFixed(3)} tCO₂e/t`}
-                  />
-                  <ReferenceLine y={groupCarbon} stroke="var(--muted-foreground)" strokeDasharray="3 3" />
-                  <Bar
-                    dataKey="value"
-                    radius={[4, 4, 0, 0]}
-                    barSize={28}
-                    cursor="pointer"
-                    onClick={(d: { id?: string }) => d?.id && onPickPlant(d.id)}
-                  >
-                    {carbonChart.map((d, i) => <Cell key={i} fill={FILL_TOKEN[d.status as keyof typeof FILL_TOKEN]} />)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <PlantTrendChart
+              data={carbonTrend}
+              plants={rows.map((r) => ({ id: r.plant.id, name: r.plant.name, code: r.plant.name.replace(" Plant", "") }))}
+              yDomain={["auto", "auto"]}
+              yFormat={(v) => v.toFixed(2)}
+              valueFormat={(v) => `${v.toFixed(3)} tCO₂e/t`}
+              ucl={0.22}
+              lcl={0.13}
+              height={260}
+            />
           </CardContent>
         </Card>
 

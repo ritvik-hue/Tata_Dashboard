@@ -3,12 +3,13 @@ import {
   Outlet, Link, createRootRouteWithContext, useRouter, HeadContent, Scripts,
 } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { PanelLeft, PanelLeftClose } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import appCss from "../styles.css?url";
 import { ThemeProvider } from "@/lib/theme";
 import { PersonaProvider } from "@/lib/persona";
 import { ShiftProvider } from "@/lib/shift";
 import { AppSidebar } from "@/components/AppSidebar";
+import { Breadcrumb } from "@/components/Breadcrumb";
 import { PersonaLandingRedirect } from "@/components/PersonaLandingRedirect";
 import { ShiftSelector } from "@/components/ShiftSelector";
 import { LastUpdated } from "@/components/LastUpdated";
@@ -83,12 +84,13 @@ function RootShell({ children }: { children: React.ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
 
-  // Hydrate from localStorage after mount (SSR-safe).
+  // Hydrate from localStorage after mount (SSR-safe). Default = collapsed.
   useEffect(() => {
     const saved = typeof window !== "undefined" ? window.localStorage.getItem("sidebar-collapsed") : null;
-    if (saved === "1") setCollapsed(true);
+    if (saved === "0") setCollapsed(false);
+    else if (saved === "1") setCollapsed(true);
   }, []);
 
   const toggle = () => {
@@ -109,6 +111,7 @@ function RootComponent() {
               <AppSidebar collapsed={collapsed} />
               <div className="flex-1 flex flex-col min-w-0">
                 <Header collapsed={collapsed} onToggle={toggle} />
+                <Breadcrumb />
                 <main className="flex-1 min-w-0">
                   <Outlet />
                 </main>
@@ -131,7 +134,7 @@ function Header({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => v
         title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
       >
-        {collapsed ? <PanelLeft className="size-4" /> : <PanelLeftClose className="size-4" />}
+        {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
       </button>
       <ShiftSelector />
       <div className="ml-auto flex items-center gap-3">

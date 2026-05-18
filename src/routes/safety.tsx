@@ -6,8 +6,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { KpiCard } from "@/components/KpiCard";
 import {
-  PLANTS, SAFETY_BY_PLANT, plantById, LINES, lineById,
+  PLANTS, SAFETY_BY_PLANT, plantById, LINES, lineById, plantTrend,
 } from "@/lib/mock-data";
+import { PlantTrendChart } from "@/components/PlantTrendChart";
 import {
   ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid,
   AreaChart, Area, ReferenceLine, LineChart, Line, Legend,
@@ -59,7 +60,6 @@ function SafetyPage() {
     <div className="p-6 space-y-4">
       <div className="flex items-center gap-3 flex-wrap">
         <h1 className="text-xl font-semibold tracking-tight">Safety</h1>
-        {plant && <span className="text-xs text-muted-foreground">{plant.name}</span>}
         <PlantSelector value={plantId} onChange={setPlant} label="" />
       </div>
 
@@ -90,26 +90,30 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
     const k = SAFETY_BY_PLANT[p.id];
     return {
       plant: p, ...k,
-      ltiStatus: statusFor(k.daysSinceLTI, { red: (v) => v < 100, amber: (v) => v < 200 }),
-      ltifrStatus: statusFor(k.ltifr, { red: (v) => v > 1.0, amber: (v) => v > 0.5 }),
-      ppeStatus: statusFor(k.ppe, { red: (v) => v < 90, amber: (v) => v < 95 }),
+      violationsStatus:  statusFor(k.violations30d, { red: (v) => v > 15, amber: (v) => v > 5 }),
+      incidentsStatus:   statusFor(k.incidents30d, { red: (v) => v >  5, amber: (v) => v > 2 }),
+      ltifrStatus:       statusFor(k.ltifr, { red: (v) => v > 1.0, amber: (v) => v > 0.5 }),
+      ppeStatus:         statusFor(k.ppe,   { red: (v) => v < 90,  amber: (v) => v < 95 }),
     };
   }), []);
 
   // Group aggregates
-  const groupDays  = Math.min(...rows.map((r) => r.daysSinceLTI));
-  const groupLTIFR = +(rows.reduce((s, r) => s + r.ltifr, 0) / rows.length).toFixed(2);
-  const totalNear  = rows.reduce((s, r) => s + r.nearMiss, 0);
-  const avgPPE     = +(rows.reduce((s, r) => s + r.ppe, 0) / rows.length).toFixed(0);
-  const totalCAPA  = rows.reduce((s, r) => s + r.openCAPA, 0);
+  const totalViolations = rows.reduce((s, r) => s + r.violations30d, 0);
+  const groupLTIFR  = +(rows.reduce((s, r) => s + r.ltifr, 0) / rows.length).toFixed(2);
+  const totalNear   = rows.reduce((s, r) => s + r.nearMiss, 0);
+  const avgPPE      = +(rows.reduce((s, r) => s + r.ppe, 0) / rows.length).toFixed(0);
+  const totalCAPA   = rows.reduce((s, r) => s + r.openCAPA, 0);
   const overdueCAPA = rows.reduce((s, r) => s + r.overdueCAPA, 0);
   const totalPermits = rows.reduce((s, r) => s + r.activePermits, 0);
   const expiredPermits = rows.reduce((s, r) => s + r.expiredPermits, 0);
 
-  // Plant ranking — days since LTI, sort worst→best so laggard is visible left
-  const ltiChart = [...rows]
-    .sort((a, b) => a.daysSinceLTI - b.daysSinceLTI)
-    .map((r) => ({ id: r.plant.id, code: r.plant.name.replace(" Plant", ""), value: r.daysSinceLTI, status: r.ltiStatus }));
+  // 30-day incidents trend per plant. Each plant's daily incident is sparse but we
+  // generate a continuous trend that ends near each plant's incidents30d for context.
+  const incidentsTrend = useMemo(() => {
+    const baseline: Record<string, number> = {};
+    rows.forEach((r) => { baseline[r.plant.id] = r.incidents30d; });
+    return plantTrend(baseline, { days: 30, variance: 0.4, seed: 41, decimals: 1 });
+  }, [rows]);
 
   // 6-month near-miss trend (synthesized)
   const nearTrend = Array.from({ length: 6 }, (_, i) => {
@@ -120,8 +124,9 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
   return (
     <>
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        <KpiCard label="Days Since LTI" value={groupDays.toString()} accent={groupDays >= 200 ? "running" : groupDays >= 100 ? "warning" : "down"}
-          icon={<Shield className="size-4" />} hint="min across plants" />
+        <KpiCard label="Violations · 30d" value={totalViolations.toString()}
+          accent={totalViolations <= 15 ? "running" : totalViolations <= 30 ? "warning" : "down"}
+          icon={<Shield className="size-4" />} hint="PPE · permit · SOP breaches" />
         <KpiCard label="LTIFR" value={groupLTIFR.toString()} accent={groupLTIFR < 1.0 ? "running" : "down"}
           icon={<ShieldCheck className="size-4" />} hint="target <1.0 · 12m rolling" />
         <KpiCard label="Near-miss · 30d" value={totalNear.toString()} accent="running" icon={<AlertTriangle className="size-4" />}
@@ -136,31 +141,18 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card className="lg:col-span-2 bg-surface">
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Days Since LTI · Plant Ranking</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Incidents · last 30 days · by plant</CardTitle></CardHeader>
           <CardContent>
-            <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={ltiChart} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="code" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                  <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                  <Tooltip
-                    contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
-                    formatter={(v: number) => `${v} days`}
-                  />
-                  <ReferenceLine y={200} stroke="var(--status-warning)" strokeDasharray="3 3" />
-                  <Bar
-                    dataKey="value"
-                    radius={[4, 4, 0, 0]}
-                    barSize={28}
-                    cursor="pointer"
-                    onClick={(d: { id?: string }) => d?.id && onPickPlant(d.id)}
-                  >
-                    {ltiChart.map((d, i) => <Cell key={i} fill={FILL_TOKEN[d.status as keyof typeof FILL_TOKEN]} />)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <PlantTrendChart
+              data={incidentsTrend}
+              plants={rows.map((r) => ({ id: r.plant.id, name: r.plant.name, code: r.plant.name.replace(" Plant", "") }))}
+              yDomain={[0, "auto"]}
+              yFormat={(v) => `${v.toFixed(0)}`}
+              valueFormat={(v) => `${v.toFixed(1)} incidents`}
+              ucl={5}
+              lcl={0}
+              height={240}
+            />
           </CardContent>
         </Card>
 
@@ -197,7 +189,8 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
             <thead>
               <tr className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground border-b border-border">
                 <th className="text-left font-medium py-2 pr-3">Plant</th>
-                <th className="text-right font-medium py-2 pr-3">Days LTI</th>
+                <th className="text-right font-medium py-2 pr-3">Incidents · 30d</th>
+                <th className="text-right font-medium py-2 pr-3">Violations · 30d</th>
                 <th className="text-right font-medium py-2 pr-3">LTIFR</th>
                 <th className="text-right font-medium py-2 pr-3">Near-miss</th>
                 <th className="text-right font-medium py-2 pr-3">PPE %</th>
@@ -211,7 +204,8 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
                 <tr key={r.plant.id} onClick={() => onPickPlant(r.plant.id)}
                   className="border-b border-border last:border-0 hover:bg-sidebar-accent/40 cursor-pointer transition">
                   <td className="py-3 pr-3 font-medium">{r.plant.name}</td>
-                  <td className="py-3 pr-3 text-right num" style={{ color: STATUS_TOKEN[r.ltiStatus as keyof typeof STATUS_TOKEN] }}>{r.daysSinceLTI}</td>
+                  <td className="py-3 pr-3 text-right num" style={{ color: STATUS_TOKEN[r.incidentsStatus as keyof typeof STATUS_TOKEN] }}>{r.incidents30d}</td>
+                  <td className="py-3 pr-3 text-right num" style={{ color: STATUS_TOKEN[r.violationsStatus as keyof typeof STATUS_TOKEN] }}>{r.violations30d}</td>
                   <td className="py-3 pr-3 text-right num" style={{ color: STATUS_TOKEN[r.ltifrStatus as keyof typeof STATUS_TOKEN] }}>{r.ltifr.toFixed(2)}</td>
                   <td className="py-3 pr-3 text-right num text-muted-foreground">{r.nearMiss}</td>
                   <td className="py-3 pr-3 text-right num" style={{ color: STATUS_TOKEN[r.ppeStatus as keyof typeof STATUS_TOKEN] }}>{r.ppe}%</td>
@@ -279,17 +273,17 @@ function SinglePlantView({ plantId }: { plantId: string }) {
       {line && (
         <div className="text-xs text-muted-foreground">
           Showing safety signals for <span className="text-foreground font-medium">{line.name}</span>.
-          Plant-wide metrics (LTIFR, days since LTI) remain at plant level.
+          Plant-wide metrics (LTIFR, violations, incidents) remain at plant level.
         </div>
       )}
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        <KpiCard label="Days Since LTI" value={k.daysSinceLTI.toString()}
-          accent={k.daysSinceLTI >= 200 ? "running" : k.daysSinceLTI >= 100 ? "warning" : "down"}
-          icon={<Shield className="size-4" />} hint="continuous · target ≥365" />
-        <KpiCard label="LTIFR · 12m" value={k.ltifr.toString()}
-          accent={k.ltifr < 1.0 ? "running" : "down"}
-          icon={<ShieldCheck className="size-4" />} hint="target <1.0" />
+        <KpiCard label="Violations · 30d" value={k.violations30d.toString()}
+          accent={k.violations30d <= 5 ? "running" : k.violations30d <= 15 ? "warning" : "down"}
+          icon={<Shield className="size-4" />} hint="PPE · permit · SOP breaches" />
+        <KpiCard label="Incidents · 30d" value={k.incidents30d.toString()}
+          accent={k.incidents30d <= 2 ? "running" : k.incidents30d <= 5 ? "warning" : "down"}
+          icon={<ShieldCheck className="size-4" />} hint={`LTIFR ${k.ltifr.toFixed(2)} · target <1.0`} />
         <KpiCard label={lineId ? "Near-miss · Line" : "Near-miss · 30d"} value={lineSplit.nearMiss.toString()} accent="running"
           icon={<AlertTriangle className="size-4" />} hint="target ≥30/month" />
         <KpiCard label="PPE Compliance" value={`${k.ppe}%`}

@@ -1,15 +1,16 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
-  Activity, AlertTriangle, Calendar, GitBranch, ShieldCheck, Wrench, XOctagon,
+  Activity, AlertTriangle, Calendar, GitBranch, ShieldCheck, ShieldAlert, Wrench, XOctagon,
   TrendingUp, Gauge, Factory, MapPin, ArrowRight,
 } from "lucide-react";
 import { KpiCard } from "@/components/KpiCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusPill } from "@/components/StatusPill";
 import {
-  PLANTS, LINES, MACHINES, PLAN, DOWNTIME_EVENTS, REJECTION_EVENTS,
-  oeeBy, oeeByPlant, lineById, plantById, trendData,
+  PLANTS, LINES, MACHINES, PLAN, DOWNTIME_EVENTS, REJECTION_EVENTS, SAFETY_BY_PLANT,
+  oeeBy, oeeByPlant, lineById, plantById, trendData, plantTrend,
 } from "@/lib/mock-data";
+import { PlantRanking } from "@/components/PlantRanking";
 import {
   ResponsiveContainer, AreaChart, Area, BarChart, Bar, Cell,
   XAxis, YAxis, Tooltip, CartesianGrid, ReferenceLine,
@@ -90,6 +91,8 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
   // 8-hr shift × lines = available machine-minutes for current shift
   const shiftMin = LINES.length * 480;
   const availabilityLoss = shiftMin > 0 ? totalDowntimeMin / shiftMin : 0;
+  const totalIncidents30d = PLANTS.reduce((s, p) => s + (SAFETY_BY_PLANT[p.id]?.incidents30d ?? 0), 0);
+  const totalViolations30d = PLANTS.reduce((s, p) => s + (SAFETY_BY_PLANT[p.id]?.violations30d ?? 0), 0);
 
   // Per-plant rows
   const plantRows = PLANTS.map((p) => {
@@ -121,12 +124,10 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
 
   const oeeChartData = plantRows.map((r) => ({ id: r.plant.id, plant: r.plant.name.replace(" Plant", ""), OEE: r.oee }));
   const networkAvgOEE = plantRows.reduce((s, r) => s + r.oee, 0) / plantRows.length;
-  const best = [...plantRows].sort((a, b) => b.oee - a.oee)[0];
-  const worst = [...plantRows].sort((a, b) => a.oee - b.oee)[0];
 
   return (
     <>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
         <KpiCard
           label="OEE"
           value={pct(network.oee)}
@@ -165,6 +166,15 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
           hint={`${pct(rejectRate)} reject rate · ${rejEvents} events`}
           to="/rejection"
           drillHint="Open Rejection logger · all plants"
+        />
+        <KpiCard
+          label="Incidents · 30d"
+          value={totalIncidents30d}
+          accent={totalIncidents30d >= 10 ? "down" : totalIncidents30d >= 5 ? "warning" : "running"}
+          icon={<ShieldAlert className="size-4" />}
+          hint={`${totalViolations30d} violations · 30d`}
+          to="/safety"
+          drillHint="Open Safety · all plants"
         />
       </div>
 
@@ -220,30 +230,25 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
           </CardContent>
         </Card>
 
-        <div className="space-y-3">
-          <Card className="bg-surface">
-            <CardHeader className="pb-2"><CardTitle className="text-sm">Best Plant</CardTitle></CardHeader>
-            <CardContent>
-              <button onClick={() => onPickPlant(best.plant.id)} className="text-left w-full">
-                <div className="text-xs text-muted-foreground">{best.plant.location}</div>
-                <div className="text-base font-semibold mt-0.5 hover:text-primary transition">{best.plant.name}</div>
-                <div className="num text-2xl font-semibold text-status-running mt-1">{pct(best.oee)}</div>
-                <div className="text-[10px] uppercase tracking-wider text-status-running">OEE · {best.product}</div>
-              </button>
-            </CardContent>
-          </Card>
-          <Card className="bg-surface">
-            <CardHeader className="pb-2"><CardTitle className="text-sm">Lowest Plant</CardTitle></CardHeader>
-            <CardContent>
-              <button onClick={() => onPickPlant(worst.plant.id)} className="text-left w-full">
-                <div className="text-xs text-muted-foreground">{worst.plant.location}</div>
-                <div className="text-base font-semibold mt-0.5 hover:text-primary transition">{worst.plant.name}</div>
-                <div className="num text-2xl font-semibold text-status-warning mt-1">{pct(worst.oee)}</div>
-                <div className="text-[10px] uppercase tracking-wider text-status-warning">OEE · {worst.delayedBatches} delayed batch{worst.delayedBatches === 1 ? "" : "es"}</div>
-              </button>
-            </CardContent>
-          </Card>
-        </div>
+        <PlantRanking
+          title="Plant Ranking · OEE"
+          hint="best → worst"
+          onPick={onPickPlant}
+          rows={(() => {
+            const baseline: Record<string, number> = {};
+            plantRows.forEach((r) => { baseline[r.plant.id] = r.oee * 100; });
+            const tr = plantTrend(baseline, { days: 30, variance: 0.07, seed: 11, decimals: 1 });
+            return plantRows.map((r) => ({
+              plantId: r.plant.id,
+              name: r.plant.name,
+              location: r.plant.location,
+              value: r.oee,
+              formatted: pct(r.oee),
+              meta: r.product,
+              trend: tr.map((p) => p[r.plant.id] as number),
+            }));
+          })()}
+        />
       </div>
 
       <Card className="bg-surface">
@@ -338,10 +343,13 @@ function SinglePlantView({ plantId }: { plantId: string }) {
   const rejCount = REJECTION_EVENTS.filter((r) => machineIds.has(r.machineId)).length;
   const trend = trendData(14);
   const criticalMachines = machines.filter((m) => m.critical).slice(0, 8);
+  const safety = SAFETY_BY_PLANT[plantId];
+  const incidents30d = safety?.incidents30d ?? 0;
+  const violations30d = safety?.violations30d ?? 0;
 
   return (
     <>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
         <KpiCard label="Plant OEE" value={pct(oee.oee)} accent="primary" icon={<Gauge className="size-4" />}
           hint={`A ${pct(oee.a)} · P ${pct(oee.p)} · Q ${pct(oee.q)}`}
           to="/production" search={{ plant: plantId }} drillHint={`Open Production · ${plantById(plantId)?.name ?? ""}`} />
@@ -354,6 +362,11 @@ function SinglePlantView({ plantId }: { plantId: string }) {
         <KpiCard label="Rejection Today" value={totalRejQty} unit="units" accent="down" icon={<XOctagon className="size-4" />}
           hint={`${rejCount} events logged`}
           to="/rejection" search={{ plant: plantId }} drillHint={`Open Rejection logger · ${plantById(plantId)?.name ?? ""}`} />
+        <KpiCard label="Incidents · 30d" value={incidents30d}
+          accent={incidents30d >= 5 ? "down" : incidents30d >= 2 ? "warning" : "running"}
+          icon={<ShieldAlert className="size-4" />}
+          hint={`${violations30d} violations · 30d`}
+          to="/safety" search={{ plant: plantId }} drillHint={`Open Safety · ${plantById(plantId)?.name ?? ""}`} />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

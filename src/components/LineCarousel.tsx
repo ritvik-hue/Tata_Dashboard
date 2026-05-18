@@ -110,12 +110,18 @@ function LineCard({ line, kpi, selected, onClick }: { line: ProdLine; kpi: LineK
   };
   const s = statusMap[line.status];
   const realPlantId = PLANTS.find((p) => p.name === line.plant)?.id;
+  const attain = line.outputTarget > 0 ? Math.min(1, line.outputNow / line.outputTarget) : 0;
+  const attainPct = Math.round(attain * 100);
+  const barTone =
+    attain >= 0.85 ? "bg-status-running"
+    : attain >= 0.6 ? "bg-status-warning"
+    : "bg-status-down";
 
   return (
     <div
       onClick={onClick}
       className={cn(
-        "min-w-[230px] text-left rounded-lg border bg-card p-4 transition shrink-0 cursor-pointer relative",
+        "min-w-[200px] text-left rounded-lg border bg-card p-4 transition shrink-0 cursor-pointer relative",
         selected ? "border-primary ring-2 ring-primary/30 glow-primary" : "border-border hover:border-primary/50",
       )}
     >
@@ -129,12 +135,18 @@ function LineCard({ line, kpi, selected, onClick }: { line: ProdLine; kpi: LineK
           <span className="size-1.5 rounded-full bg-current" />{s.label}
         </span>
       </div>
-      <div className="mt-3 flex items-end justify-between gap-2">
-        <div>
-          <div className={cn("num text-3xl font-semibold", TONE_CLASS[kpi.tone ?? "primary"])}>{kpi.value}</div>
-          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{kpi.label}</div>
+      <div className="mt-3">
+        <div className={cn("num text-3xl font-semibold leading-none", TONE_CLASS[kpi.tone ?? "primary"])}>{kpi.value}</div>
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mt-1">{kpi.label}</div>
+      </div>
+      <div className="mt-3">
+        <div className="flex items-baseline justify-between text-[10px] text-muted-foreground">
+          <span className="uppercase tracking-wider">Output</span>
+          <span className="num tabular-nums">{line.outputNow.toLocaleString()} / {line.outputTarget.toLocaleString()}</span>
         </div>
-        <Sparkline data={line.spark} />
+        <div className="mt-1 h-1.5 rounded-full bg-muted/40 overflow-hidden">
+          <div className={cn("h-full rounded-full transition-all", barTone)} style={{ width: `${attainPct}%` }} />
+        </div>
       </div>
       {realPlantId && (
         <Link
@@ -142,27 +154,11 @@ function LineCard({ line, kpi, selected, onClick }: { line: ProdLine; kpi: LineK
           search={{ plant: realPlantId, line: line.id }}
           onClick={(e) => e.stopPropagation()}
           title={`Open BPR Timeline · ${line.name}`}
-          className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md border border-border bg-card/80 backdrop-blur px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground hover:border-primary/50 transition"
+          className="mt-3 inline-flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition"
         >
-          BPR <ArrowRight className="size-3" />
+          BPR Timeline <ArrowRight className="size-3" />
         </Link>
       )}
     </div>
-  );
-}
-
-function Sparkline({ data }: { data: number[] }) {
-  const w = 96, h = 32;
-  if (!data || data.length === 0) return null;
-  const min = Math.min(...data);
-  const max = Math.max(...data);
-  const range = max - min || 1;
-  const pts = data
-    .map((v, i) => `${(i / (data.length - 1)) * w},${h - ((v - min) / range) * h}`)
-    .join(" ");
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-24 h-8" preserveAspectRatio="none">
-      <polyline fill="none" stroke="var(--primary)" strokeWidth="1.5" points={pts} />
-    </svg>
   );
 }
