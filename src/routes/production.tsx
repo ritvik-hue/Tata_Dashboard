@@ -419,38 +419,41 @@ function KpiStrip({ line, tick }: { line: ProdLine; tick: number }) {
     | { to: "/planning"; search: { plant?: string } }
     | undefined;
 
-  const items: Array<{ label: string; value: string; sub: string; bar: string; drill: Drill; drillHint: string }> = [
+  // All KPI tiles share a single primary accent so the left side-bar reads as a
+  // consistent color across the strip (was previously a different chart colour
+  // per tile, which made the row look visually noisy).
+  const items: Array<{ label: string; value: string; sub: string; drill: Drill; drillHint: string }> = [
     {
-      label: "OEE", value: pct(oee), sub: "A×P×Q · Target ≥75%", bar: "bg-primary",
+      label: "OEE", value: pct(oee), sub: "A×P×Q · Target ≥75%",
       drill: plantId ? { to: "/", search: { plant: plantId } } : undefined,
       drillHint: "Open Plant overview",
     },
     {
-      label: "Availability", value: pct(line.availability), sub: "Run / Planned", bar: "bg-status-running",
+      label: "Availability", value: pct(line.availability), sub: "Run / Planned",
       drill: plantId ? { to: "/maintenance", search: { plant: plantId, line: line.id } } : undefined,
       drillHint: "Open Maintenance — uptime & downtime",
     },
     {
-      label: "Performance", value: pct(line.performance), sub: "Actual / Ideal rate", bar: "bg-accent",
+      label: "Performance", value: pct(line.performance), sub: "Actual / Ideal rate",
       drill: plantId ? { to: "/bpr", search: { plant: plantId, line: line.id, tab: "completed" } } : undefined,
       drillHint: "Open BPR Timeline — completed batches with standard vs actual",
     },
     {
-      label: "Quality", value: pct(line.quality), sub: "Good / Total", bar: "bg-chart-3",
+      label: "Quality", value: pct(line.quality), sub: "Good / Total",
       drill: plantId ? { to: "/quality", search: { plant: plantId, line: line.id } } : undefined,
       drillHint: "Open Quality — rejection breakdown",
     },
     {
       label: "Output Now",
       value: `${line.outputNow.toLocaleString()} / ${line.outputTarget.toLocaleString()}`,
-      sub: `${Math.round(line.outputNow / line.outputTarget * 100)}% of target`, bar: "bg-chart-1",
+      sub: `${Math.round(line.outputNow / line.outputTarget * 100)}% of target`,
       drill: plantId ? { to: "/planning", search: { plant: plantId } } : undefined,
       drillHint: "Open Planning — batches and schedule",
     },
     {
       label: "Rate",
       value: `${line.rateNow.toLocaleString()} / ${line.rateTarget.toLocaleString()} bph`,
-      sub: `${Math.round((line.rateNow / line.rateTarget - 1) * 100)}% vs target`, bar: "bg-chart-4",
+      sub: `${Math.round((line.rateNow / line.rateTarget - 1) * 100)}% vs target`,
       drill: undefined,
       drillHint: "",
     },
@@ -461,10 +464,10 @@ function KpiStrip({ line, tick }: { line: ProdLine; tick: number }) {
       {items.map((k) => {
         const inner = (
           <>
-            <div className={cn("absolute left-0 top-0 bottom-0 w-1", k.bar)} />
-            <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">{k.label}</div>
+            <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary" />
+            <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{k.label}</div>
             <div className="num text-xl font-semibold mt-1">{k.value}</div>
-            <div className="text-[10px] text-muted-foreground mt-1">{k.sub}</div>
+            <div className="text-xs text-muted-foreground mt-1">{k.sub}</div>
             {k.drill && (
               <div className="absolute top-2 right-2 text-muted-foreground/70">
                 <ArrowRight className="size-3" />

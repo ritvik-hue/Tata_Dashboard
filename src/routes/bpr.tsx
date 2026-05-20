@@ -13,6 +13,7 @@ import { StatusPill } from "@/components/StatusPill";
 import {
   BPRS, MACHINES, PLANTS, LINES, PLAN, machineById, lineById,
 } from "@/lib/mock-data";
+import { PROD_LINES } from "@/data/production";
 import {
   ArrowLeft, CircleCheck, CircleAlert, Clock, Activity, ChevronRight,
   Factory, Package, User, Hash, Play, Flag, Gauge, AlertTriangle,
@@ -214,23 +215,23 @@ function hashSeed(s: string) {
 
 function batchPerformance(bpr: BPRView, product: string) {
   const def = STANDARD_BY_PRODUCT[product] ?? STANDARD_BY_PRODUCT.Beverages;
-  // Actual time from start/end (UTC); fall back to a small over-standard if
-  // endTime is missing so the standard < actual invariant always holds.
-  const start = +new Date(bpr.startTime);
-  const fallbackEnd = start + def.stdHours * 1.1 * 3600_000;
-  const end = bpr.endTime ? +new Date(bpr.endTime) : fallbackEnd;
-  let actualHoursRaw = (end - start) / 3600_000;
-  // Invariant: actual time is always above standard time. Floor at std + 2%.
-  if (actualHoursRaw <= def.stdHours) actualHoursRaw = def.stdHours * 1.02;
 
-  // Single canonical deviation percentage — Batch Time and Line Speed are two
-  // views of the same "how far off standard" story, so both cards display the
-  // exact same number (time over % = speed under %). actualHours and
-  // actualSpeed are derived from devPct so the printed delta matches even
-  // after rounding.
-  const devPct = +(((actualHoursRaw - def.stdHours) / def.stdHours) * 100).toFixed(1);
-  const actualHours = +(def.stdHours * (1 + devPct / 100)).toFixed(1);
-  const actualSpeed = Math.max(1, Math.round(def.stdSpeed * (1 - devPct / 100)));
+  // Performance pulled from PROD_LINES so the BPR Timeline reconciles with the
+  // Production dashboard's Performance % for the same line. A line running at
+  // 61.3% performance implies:
+  //   actual time  = std / 0.613           (longer than standard)
+  //   actual speed = std × 0.613           (slower than standard)
+  //   loss %       = (1 − 0.613) × 100     (= 38.7%, shown on both cards)
+  // Floored at 50% so the implied actual time stays sensible for severely
+  // underperforming lines (otherwise actual could balloon to 30+ hours).
+  const prodLine = PROD_LINES.find((p) => p.id === bpr.lineId);
+  const perf = Math.max(0.50, Math.min(1, prodLine?.performance ?? 0.85));
+
+  const actualHours = +(def.stdHours / perf).toFixed(1);
+  const actualSpeed = Math.max(1, Math.round(def.stdSpeed * perf));
+  // Single canonical "performance loss %" — Batch Time and Line Speed are two
+  // views of the same KPI, so both cards display this exact number.
+  const lossPct = +((1 - perf) * 100).toFixed(1);
 
   return {
     stdHours: def.stdHours,
@@ -238,7 +239,7 @@ function batchPerformance(bpr: BPRView, product: string) {
     stdSpeed: def.stdSpeed,
     actualSpeed,
     speedUnit: def.unit,
-    devPct,
+    devPct: lossPct,
   };
 }
 

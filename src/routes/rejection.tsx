@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { AIRecommendations } from "@/components/AIRecommendations";
+import { RecommendationsTable } from "@/components/RecommendationsTable";
+import { QUALITY_RECS, QUALITY_COLUMNS, machineKey, type QualityRec } from "@/data/recommendations";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +40,43 @@ export const Route = createFileRoute("/rejection")({
 
 const fmtTime = (t: string) =>
   new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }).replace(",", " ·");
+
+/** Aggressive normaliser used for comparing rec.qualityIssue against rejection
+ *  pool reasons. Strips Unicode subscripts, punctuation and case so
+ *  "H₂O₂ over-residual" matches "H₂O₂ Over-Residual" and "Over Bake" matches
+ *  "Over-bake". */
+function normReason(s: string): string {
+  return s.toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+/** Does this rec's qualityIssue line up with any reason in the machine's
+ *  rejection pareto pool? Substring-match either way so "Vision Reject" in
+ *  recs matches "Vision reject · bottle" in the pool, and "Burn / Over Bake"
+ *  matches "Over-bake". */
+function recInRejectionPool(rec: QualityRec, machinePool: string[]): boolean {
+  const r = normReason(rec.qualityIssue);
+  return machinePool.some((p) => {
+    const n = normReason(p);
+    return r === n || r.includes(n) || n.includes(r);
+  });
+}
+
+/** Does a Quality recommendation row apply to the given machine?
+ *  Same plant + same machine-key + the quality issue is one the pareto can
+ *  actually display for that machine. Removes the disconnect where recs would
+ *  include issues the rejection pareto couldn't surface. */
+function recMatchesMachine(
+  rec: QualityRec,
+  machineName: string,
+  plantId: string,
+  machinePool: string[],
+): boolean {
+  if (plantId !== "all" && rec.plantId !== plantId) return false;
+  if (machineKey(rec.machineArea) !== machineKey(machineName)) return false;
+  return recInRejectionPool(rec, machinePool);
+}
 
 interface ProdEvent {
   id: string;
@@ -282,13 +320,25 @@ function RejectionPage() {
         </div>
       )}
 
-      {/* AI Recommendations — context-aware */}
-      <AIRecommendations
-        kind="rejection"
-        plantId={plant !== "all" ? plant : undefined}
-        lineId={line !== "all" ? line : undefined}
-        machineId={machine || undefined}
-      />
+      {/* Machine-specific Quality recommendations — strictly aligned with the
+          rejection pareto. We use the *actual* set of reasons present in the
+          machine's REJECTION_EVENTS (the same source the pareto bars come from),
+          so the rec count equals the pareto bar count for every machine even
+          when random event generation happened to omit some pool reasons. */}
+      {m && l && (() => {
+        const eventReasons = Array.from(
+          new Set(REJECTION_EVENTS.filter((e) => e.machineId === m.id).map((e) => e.reason)),
+        );
+        const rows = QUALITY_RECS.filter((r) => recMatchesMachine(r, m.name, plant, eventReasons));
+        return (
+          <RecommendationsTable
+            title={`Quality Recommendations · ${m.name}`}
+            rows={rows}
+            columns={QUALITY_COLUMNS}
+            hideFilters
+          />
+        );
+      })()}
 
       {/* Analysis · Pareto of reasons + category split */}
       <RejectionAnalysis plant={plant} line={line} machine={machine} />

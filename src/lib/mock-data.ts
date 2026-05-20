@@ -400,7 +400,8 @@ const REJECTION_REASONS_BY_MACHINE: { match: RegExp; reasons: string[] }[] = [
 
   // ── Beverages ──
   { match: /carbon/i,                       reasons: ["Carbonation low", "Carbonation high", "Brix drift", "Brix off-spec"] },
-  { match: /(pet|bottle|glass|can).?filler/i, reasons: ["Fill level low", "Fill level high", "Underweight", "Pre-form burst"] },
+  { match: /pet.?filler/i,                  reasons: ["Fill level low", "Fill level high", "Underweight", "Pre-form burst"] },
+  { match: /(bottle|glass|can).?filler/i,   reasons: ["Fill level low", "Fill level high", "Underweight"] },
   { match: /pasteur/i,                      reasons: ["pH out of band", "Brix off-spec"] },
   { match: /(rotary|crown|pump).?capper/i,  reasons: ["Cap torque drift", "Cap loose", "Cap tilt"] },
   { match: /labell?er/i,                    reasons: ["Label skew", "Label bubble"] },
@@ -439,7 +440,10 @@ const REJECTION_REASONS_BY_MACHINE: { match: RegExp; reasons: string[] }[] = [
   { match: /cartoner/i,                     reasons: ["Mis-label", "Date code missing"] },
 ];
 
-function reasonsForMachine(machineName: string, product: string): string[] {
+/** Public — returns the canonical rejection-reason pool for a given machine
+ *  name. Used by the rejection logger to intersect recommendation rows with
+ *  what the pareto can actually display, so the two counts line up. */
+export function reasonsForMachine(machineName: string, product: string): string[] {
   for (const { match, reasons } of REJECTION_REASONS_BY_MACHINE) {
     if (match.test(machineName)) return reasons;
   }

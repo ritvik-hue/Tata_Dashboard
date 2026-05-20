@@ -66,6 +66,7 @@ export function RecommendationsTable<T extends RecRowBase>({
   plantId,
   columns,
   categoryLabel = "Category",
+  hideFilters = false,
 }: {
   title: string;
   rows: T[];
@@ -74,6 +75,9 @@ export function RecommendationsTable<T extends RecRowBase>({
   columns: RecColumn<T>[];
   /** Label for the type-chip filter row (e.g. "Category", "OEE Area", "Quality Issue"). */
   categoryLabel?: string;
+  /** Suppress the category + priority chip rows. Use when the caller already
+   *  narrowed the scope tightly (e.g. logger views filtered to one machine). */
+  hideFilters?: boolean;
 }) {
   const scoped = useMemo(
     () => (plantId ? rows.filter((r) => r.plantId === plantId) : rows),
@@ -117,25 +121,27 @@ export function RecommendationsTable<T extends RecRowBase>({
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
-        {/* Filters */}
-        <div className="space-y-2">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[9px] uppercase tracking-[0.18em] text-muted-foreground w-20">{categoryLabel}</span>
-            <FilterChip active={category === "all"} onClick={() => setCategory("all")} label="All" />
-            {categories.map((c) => (
-              <FilterChip key={c} active={category === c} onClick={() => setCategory(c)} label={c} />
-            ))}
-          </div>
-          {prioritiesPresent.length > 0 && (
+        {/* Filters — suppressed in scope-locked logger views */}
+        {!hideFilters && (
+          <div className="space-y-2">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[9px] uppercase tracking-[0.18em] text-muted-foreground w-20">Priority</span>
-              <FilterChip active={priority === "all"} onClick={() => setPriority("all")} label="All" />
-              {prioritiesPresent.map((p) => (
-                <FilterChip key={p} active={priority === p} onClick={() => setPriority(p)} label={p} className={PRIORITY_CLASS[p]} />
+              <span className="text-[9px] uppercase tracking-[0.18em] text-muted-foreground w-20">{categoryLabel}</span>
+              <FilterChip active={category === "all"} onClick={() => setCategory("all")} label="All" />
+              {categories.map((c) => (
+                <FilterChip key={c} active={category === c} onClick={() => setCategory(c)} label={c} />
               ))}
             </div>
-          )}
-        </div>
+            {prioritiesPresent.length > 0 && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[9px] uppercase tracking-[0.18em] text-muted-foreground w-20">Priority</span>
+                <FilterChip active={priority === "all"} onClick={() => setPriority("all")} label="All" />
+                {prioritiesPresent.map((p) => (
+                  <FilterChip key={p} active={priority === p} onClick={() => setPriority(p)} label={p} className={PRIORITY_CLASS[p]} />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Table */}
         <div className="overflow-x-auto">

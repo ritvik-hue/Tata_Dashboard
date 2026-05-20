@@ -11,6 +11,84 @@
 import { Badge } from "@/components/ui/badge";
 import { BulletList, IdCell, type RecColumn, type RecRowBase } from "@/components/RecommendationsTable";
 
+/** Canonical machine-type key. Two strings represent the same physical machine
+ *  iff they map to the same key. Order matters — more specific patterns first
+ *  so "Wafer Batter Mixer" doesn't collapse into the generic "spiral mixer".
+ *  Used by the rejection & downtime loggers to filter rec rows to the selected
+ *  machine without spurious overlap (e.g. Spiral Mixer matching everything
+ *  with the word "mixer"). */
+const MACHINE_KEY_PATTERNS: { match: RegExp; key: string }[] = [
+  // Beverages
+  { match: /pasteur|phe/i,             key: "pasteurizer" },
+  { match: /carbonator/i,              key: "carbonator" },
+  { match: /pet.?filler/i,             key: "pet-filler" },
+  { match: /bottle.?filler/i,          key: "bottle-filler" },
+  { match: /glass.?filler/i,           key: "glass-filler" },
+  { match: /can.?filler/i,             key: "can-filler" },
+  { match: /rotary.?capper/i,          key: "rotary-capper" },
+  { match: /crown.?capper/i,           key: "crown-capper" },
+  { match: /pump.?capper/i,            key: "pump-capper" },
+  { match: /labell?er/i,               key: "labeller" },
+  { match: /date.?coder/i,             key: "date-coder" },
+  { match: /can.?seamer/i,             key: "can-seamer" },
+  { match: /bottle.?washer/i,          key: "bottle-washer" },
+  { match: /ebi.?inspector/i,          key: "ebi-inspector" },
+  // Cookies — wafer-batter-mixer BEFORE spiral-mixer
+  { match: /wafer.?batter.?mixer/i,    key: "wafer-batter-mixer" },
+  { match: /wafer.?cutter/i,           key: "wafer-cutter" },
+  { match: /wafer.?oven/i,             key: "wafer-oven" },
+  { match: /tunnel.?oven/i,            key: "tunnel-oven" },
+  { match: /rotary.?moulder/i,         key: "rotary-moulder" },
+  { match: /cooling.?tunnel/i,         key: "cooling-tunnel" },
+  { match: /cream.?spreader/i,         key: "cream-spreader" },
+  { match: /spiral.?mixer/i,           key: "spiral-mixer" },
+  { match: /flow.?wrapper/i,           key: "flow-wrapper" },
+  // Masala
+  { match: /pulveris|pulveriz/i,       key: "pulverizer" },
+  { match: /hammer.?mill/i,            key: "hammer-mill" },
+  { match: /roaster/i,                 key: "roaster" },
+  { match: /ribbon.?blender/i,         key: "ribbon-blender" },
+  { match: /sifter/i,                  key: "sifter" },
+  { match: /spice.?cleaner/i,          key: "spice-cleaner" },
+  { match: /sachet.?packer/i,          key: "sachet-packer" },
+  { match: /pouch.?packer/i,           key: "pouch-packer" },
+  { match: /pouch.?sealer/i,           key: "pouch-sealer" },
+  { match: /pouch.?cartoner/i,         key: "pouch-cartoner" },
+  { match: /pouch.?filler/i,           key: "pouch-filler" },
+  // Soap
+  { match: /saponif/i,                 key: "saponifier" },
+  { match: /plodder/i,                 key: "plodder" },
+  { match: /stamping.?press|^stamper$/i, key: "stamping-press" },
+  { match: /surfactant.?mixer/i,       key: "surfactant-mixer" },
+  // Generic last: "Wrapper" without "Flow"/"Tetra" prefix = soap wrapper
+  { match: /^wrapper$/i,               key: "wrapper" },
+  // Packet juices
+  { match: /uht/i,                     key: "uht" },
+  { match: /aseptic.?filler/i,         key: "aseptic-filler" },
+  { match: /tetra.?wrapper/i,          key: "tetra-wrapper" },
+  { match: /juice.?press/i,            key: "juice-press" },
+  { match: /cartridge.?filter/i,       key: "cartridge-filter" },
+  { match: /^blender$/i,               key: "blender" },
+  // Shared QC / Pack
+  { match: /check.?weigh/i,            key: "check-weigher" },
+  { match: /cartoner/i,                key: "cartoner" },
+  // Incoming raw material rows in QUALITY_RECS — don't apply to a physical machine
+  { match: /incoming.?rm/i,            key: "incoming-rm" },
+];
+
+export function machineKey(name: string): string {
+  // Normalise: drop parenthetical suffixes, trailing -2, collapse whitespace.
+  const cleaned = name
+    .replace(/\(.*?\)/g, "")
+    .replace(/-?\d+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  for (const { match, key } of MACHINE_KEY_PATTERNS) {
+    if (match.test(cleaned)) return key;
+  }
+  return cleaned.toLowerCase();
+}
+
 // Plant context (purely for authoring):
 //   P1 — Mumbai (Beverages — carbonator, filler, pasteurizer, capper)
 //   P2 — Indore (Cookies — tunnel oven, moulder, wrapper, check weigher)
@@ -144,13 +222,13 @@ export const QUALITY_RECS: QualityRec[] = [
   /* ───── Mumbai — beverages ───── */
   // PET Filler — 3 distinct quality issues
   Q({ id: "QI-MU-01", plantId: "P1", occurredAt: "06 May 2026, 02:50 PM", priority: "high",
-    qualityIssue: "Under Fill", machineArea: "PET Filler",
+    qualityIssue: "Fill Level Low", machineArea: "PET Filler",
     possibleReason: "Filling valve drift, CO₂ pressure drop, head pressure imbalance, fill nozzle wear",
     description: "18 under-fill PET bottles detected on filler heads 1–4 after CO₂ pressure dropped to 42 bar.",
     impact: "18 bottles rejected · ₹1,440 loss · flat-product consumer complaint risk.",
     recommendation: "Switch to CO₂ cylinder bank B, bleed line and reverify carbonation 3.7–3.9 vol before releasing filler heads 1–4." }),
   Q({ id: "QI-MU-02", plantId: "P1", occurredAt: "09 May 2026, 11:25 AM", priority: "med",
-    qualityIssue: "Over Fill", machineArea: "PET Filler",
+    qualityIssue: "Fill Level High", machineArea: "PET Filler",
     possibleReason: "Filling valve seat wear, fill cycle time drift, head pressure spike on changeover",
     description: "Heads 2 and 5 reporting +6 ml over-fill on 200ml SKU — wastage trending up.",
     impact: "Material giveaway ₹28K/mo at current run rate · brimming on cap thread risk.",
@@ -354,7 +432,7 @@ export const QUALITY_RECS: QualityRec[] = [
     impact: "Product consistency issue and brand impact.",
     recommendation: "Validate roaster temperature profile and residence time. Enable SPC monitoring with deviation alerts." }),
   Q({ id: "QI-PU-11", plantId: "P4", occurredAt: "26 Jun 2026, 02:50 PM", priority: "med",
-    qualityIssue: "Aroma Loss", machineArea: "Roaster",
+    qualityIssue: "Aroma Off", machineArea: "Roaster",
     possibleReason: "Roaster over-temperature, extended residence time, exhaust draft excessive",
     description: "QC panel reporting muted aroma in last 3 batches — roaster outlet temp at upper band.",
     impact: "Sensory profile drift · brand quality impact.",
@@ -1052,6 +1130,215 @@ export const QUALITY_RECS: QualityRec[] = [
     description: "Crushed cartons on 4/hr — conveyor accumulation high.",
     impact: "Visual reject + downstream cartoner jam.",
     recommendation: "Reduce conveyor accumulation pressure and validate carton supplier structural spec." }),
+
+  /* ───── Coverage fills — every MACHINES.name × its rejection-pool reason
+     has a matching recommendation row, so the rejection logger never shows
+     fewer recs than the pareto for any selected machine. ───── */
+
+  // Mumbai — Glass Filler (Underweight not yet covered)
+  Q({ id: "QI-MU-40", plantId: "P1", occurredAt: "19 Aug 2026, 09:50 AM", priority: "low",
+    qualityIssue: "Underweight", machineArea: "Glass Filler",
+    possibleReason: "Fill cycle short, valve seat wear, syrup return restriction",
+    description: "Glass Filler producing under-fill bottles on heads 5–7.",
+    impact: "Customer-facing under-fill exposure on glass SKUs.",
+    recommendation: "Rebuild valve seats, validate fill cycle time and re-baseline head pressure." }),
+
+  // Mumbai — Cartoner (Mis-label, Date code missing)
+  Q({ id: "QI-MU-41", plantId: "P1", occurredAt: "21 Aug 2026, 02:30 PM", priority: "low",
+    qualityIssue: "Mis-Label", machineArea: "Cartoner",
+    possibleReason: "Carton magazine swap missed at changeover, wrong SKU loaded",
+    description: "Mis-labelled cartons flagged at FG sampling on beverage line.",
+    impact: "Brand–pack mismatch risk.",
+    recommendation: "Lock magazine swap as a CCP step and require dual sign-off at SKU changeover." }),
+  Q({ id: "QI-MU-42", plantId: "P1", occurredAt: "23 Aug 2026, 11:10 AM", priority: "low",
+    qualityIssue: "Date Code Missing", machineArea: "Cartoner",
+    possibleReason: "Coder ink low, sync drift with conveyor, nozzle blockage",
+    description: "Sporadic missing date codes on cartons flagged by FG vision.",
+    impact: "Traceability compliance gap.",
+    recommendation: "Refill ink, validate coder sync signal and clean nozzle at shift handover." }),
+
+  // Nashik — Bottle Filler (liquid soap; 3 pool reasons not yet covered)
+  Q({ id: "QI-NS-22", plantId: "P3", occurredAt: "12 Jul 2026, 09:35 AM", priority: "med",
+    qualityIssue: "Fill Level Low", machineArea: "Bottle Filler",
+    possibleReason: "Filling valve drift, head pressure dip, viscosity variation in liquid soap",
+    description: "Bottle Filler producing under-fill on hand-wash line during shift handover.",
+    impact: "Under-fill rejects + customer complaint exposure.",
+    recommendation: "Rebuild valve seats, validate head pressure and tune fill cycle for current viscosity." }),
+  Q({ id: "QI-NS-23", plantId: "P3", occurredAt: "14 Jul 2026, 11:20 AM", priority: "low",
+    qualityIssue: "Fill Level High", machineArea: "Bottle Filler",
+    possibleReason: "Valve seat erosion, overflow channel blocked",
+    description: "Bottle Filler heads 2 and 4 producing over-fill.",
+    impact: "Material giveaway · cap thread brimming.",
+    recommendation: "Rebuild valve seats, clear overflow and validate fill cycle." }),
+  Q({ id: "QI-NS-24", plantId: "P3", occurredAt: "17 Jul 2026, 03:55 PM", priority: "low",
+    qualityIssue: "Underweight", machineArea: "Bottle Filler",
+    possibleReason: "Fill cycle short, nozzle wear",
+    description: "Random underweight bottles flagged by QC sample.",
+    impact: "Customer-facing under-fill risk on hand-wash SKUs.",
+    recommendation: "Recalibrate fill cycle, replace worn nozzles and re-verify Cpk." }),
+
+  // Nashik — Cartoner (mis-label, date code missing on soap cartons)
+  Q({ id: "QI-NS-25", plantId: "P3", occurredAt: "20 Jul 2026, 10:15 AM", priority: "low",
+    qualityIssue: "Mis-Label", machineArea: "Cartoner",
+    possibleReason: "Magazine wrong SKU loaded, vision misread",
+    description: "Mis-labelled soap cartons flagged at FG sampling.",
+    impact: "Brand–pack mismatch risk.",
+    recommendation: "Add SKU magazine verification step at changeover with QA sign-off." }),
+  Q({ id: "QI-NS-26", plantId: "P3", occurredAt: "23 Jul 2026, 02:00 PM", priority: "low",
+    qualityIssue: "Date Code Missing", machineArea: "Cartoner",
+    possibleReason: "Coder ink low, conveyor sync drift",
+    description: "Missing date codes on cartons during evening shift.",
+    impact: "Traceability compliance gap.",
+    recommendation: "Refill ink, validate sync and add daily coder self-test to shift checklist." }),
+
+  // Pune — Cartoner (masala line)
+  Q({ id: "QI-PU-40", plantId: "P4", occurredAt: "25 Jul 2026, 11:25 AM", priority: "low",
+    qualityIssue: "Mis-Label", machineArea: "Cartoner",
+    possibleReason: "Carton magazine swap missed, SKU verification skipped",
+    description: "Mis-labelled cartons reached pallet wrapping on masala line.",
+    impact: "Brand–pack mismatch + traceability risk.",
+    recommendation: "Lock SKU magazine swap as a CCP step with dual sign-off." }),
+  Q({ id: "QI-PU-41", plantId: "P4", occurredAt: "28 Jul 2026, 03:45 PM", priority: "low",
+    qualityIssue: "Date Code Missing", machineArea: "Cartoner",
+    possibleReason: "Coder ink supply low, nozzle blockage",
+    description: "Random missing date codes on masala cartons.",
+    impact: "Traceability compliance gap.",
+    recommendation: "Refill ink, validate sync signal and clean nozzle at shift change." }),
+
+  // Bangalore — Juice Press (foreign body, off colour)
+  Q({ id: "QI-BA-16", plantId: "P5", occurredAt: "26 Jun 2026, 09:40 AM", priority: "med",
+    qualityIssue: "Foreign Body", machineArea: "Juice Press",
+    possibleReason: "Press screen wear, RM contamination, magnet trap full",
+    description: "Foreign particles flagged downstream of juice press — screen integrity suspect.",
+    impact: "Downstream filter overload + product contamination risk.",
+    recommendation: "Inspect press screen, empty magnet trap and audit RM cleaning step." }),
+  Q({ id: "QI-BA-17", plantId: "P5", occurredAt: "29 Jun 2026, 02:15 PM", priority: "low",
+    qualityIssue: "Off Colour", machineArea: "Juice Press",
+    possibleReason: "RM colour variance, oxidation during pressing, residence time long",
+    description: "Press output colour shift on mixed-fruit batch.",
+    impact: "Visual consistency drift.",
+    recommendation: "Audit RM colour at receipt, shorten pressing residence time and validate N₂ blanket." }),
+
+  // Bangalore — Blender (juice line; foreign body / off colour)
+  Q({ id: "QI-BA-18", plantId: "P5", occurredAt: "01 Jul 2026, 10:30 AM", priority: "low",
+    qualityIssue: "Foreign Body", machineArea: "Blender",
+    possibleReason: "Impeller wear, ingredient supplier contamination",
+    description: "Foreign particles in blender output flagged by sieve.",
+    impact: "Downstream filter loading + contamination risk.",
+    recommendation: "Inspect impeller, validate ingredient suppliers and add intake sieve check." }),
+  Q({ id: "QI-BA-19", plantId: "P5", occurredAt: "04 Jul 2026, 03:55 PM", priority: "low",
+    qualityIssue: "Off Colour", machineArea: "Blender",
+    possibleReason: "Ingredient colour variance, mix time short",
+    description: "Slight colour drift batch-to-batch on pouch juice line.",
+    impact: "Visual consistency drift.",
+    recommendation: "Validate ingredient colour on receipt and extend blend cycle to spec." }),
+
+  /* ───── Plant-specific coverage for shared machine types ─────
+     Quality recs are filtered by (plant, machineKey, qualityIssue) — generic
+     machine types (Pasteurizer, Capper, Labeller, etc.) need a rec per plant
+     where that machine actually exists. Audit caught 8 such gaps. ───── */
+
+  // Nashik — Check Weigher on soap lines
+  Q({ id: "QI-NS-27", plantId: "P3", occurredAt: "25 Jul 2026, 10:20 AM", priority: "low",
+    qualityIssue: "Underweight", machineArea: "Check Weigher",
+    possibleReason: "Upstream plodder feed drift, load cell drift",
+    description: "Check weigher reject rate climbing on soap line — driven by upstream plodder weight σ.",
+    impact: "Reject conveyor overflow + giveaway in opposite direction.",
+    recommendation: "Address upstream plodder calibration (linked QI-NS-15) and verify check-weigher itself is calibrated." }),
+
+  // Nashik — Pump Capper on liquid soap line
+  Q({ id: "QI-NS-28", plantId: "P3", occurredAt: "27 Jul 2026, 02:35 PM", priority: "med",
+    qualityIssue: "Cap Torque Drift", machineArea: "Pump Capper",
+    possibleReason: "Pump cylinder seal wear, lubrication loss, torque setpoint drift",
+    description: "Pump Capper on hand-wash line Cpk falling — pump seal age suspect.",
+    impact: "Variable torque + leak exposure on consumer bottles.",
+    recommendation: "Rebuild pump cylinder seals and validate torque setpoint." }),
+  Q({ id: "QI-NS-29", plantId: "P3", occurredAt: "29 Jul 2026, 09:45 AM", priority: "low",
+    qualityIssue: "Cap Loose", machineArea: "Pump Capper",
+    possibleReason: "Torque setpoint too low, lubrication excessive",
+    description: "QC sample showing loose caps on hand-wash line.",
+    impact: "Leakage in transit + field complaint risk.",
+    recommendation: "Increase torque setpoint, reduce lubrication and re-verify Cpk." }),
+  Q({ id: "QI-NS-30", plantId: "P3", occurredAt: "31 Jul 2026, 03:10 PM", priority: "low",
+    qualityIssue: "Cap Tilt", machineArea: "Pump Capper",
+    possibleReason: "Capping chuck wear, bottle finish variance",
+    description: "Tilted caps on hand-wash line — chuck wear suspected on heads 2-3.",
+    impact: "Leak rejects + visual seal defect.",
+    recommendation: "Rebuild capping chucks on flagged heads and validate bottle finish dimension." }),
+
+  // Nashik — Labeller on liquid soap line
+  Q({ id: "QI-NS-31", plantId: "P3", occurredAt: "02 Aug 2026, 11:25 AM", priority: "med",
+    qualityIssue: "Label Skew", machineArea: "Labeller",
+    possibleReason: "Conveyor sync mismatch, label sensor misalignment, glue temperature drift",
+    description: "Labeller producing skewed labels on 6 bottles/hr — conveyor sync suspect.",
+    impact: "Visual reject rate climbing + downstream FG QC overload.",
+    recommendation: "Validate conveyor sync, recalibrate label sensor and check glue temperature." }),
+  Q({ id: "QI-NS-32", plantId: "P3", occurredAt: "04 Aug 2026, 03:40 PM", priority: "low",
+    qualityIssue: "Label Bubble", machineArea: "Labeller",
+    possibleReason: "Glue temperature high, label tension low, applicator brush worn",
+    description: "Bubbles under label surface flagged by QC on 4 bottles/hr.",
+    impact: "Visual reject + brand impact.",
+    recommendation: "Lower glue temperature, raise label tension and replace applicator brush." }),
+
+  // Bangalore — Pasteurizer (PHE / HTST across all juice lines, plant-level rec)
+  Q({ id: "QI-BA-20", plantId: "P5", occurredAt: "07 Jul 2026, 10:10 AM", priority: "med",
+    qualityIssue: "pH Out of Band", machineArea: "Pasteurizer / PHE",
+    possibleReason: "Blend pH off-spec, juice vendor drift, water hardness shift",
+    description: "PHE outlet pH drifting outside 3.8±0.2 spec on juice line — blend recipe pH suspect.",
+    impact: "Taste profile drift + microbial stability exposure.",
+    recommendation: "Validate juice vendor pH, audit water hardness and recheck blend recipe." }),
+  Q({ id: "QI-BA-21", plantId: "P5", occurredAt: "09 Jul 2026, 02:25 PM", priority: "low",
+    qualityIssue: "Brix Off-Spec", machineArea: "Pasteurizer / PHE",
+    possibleReason: "Blender ratio drift, vendor brix variance, recipe loaded incorrectly",
+    description: "Outlet brix 11.0 vs 11.5±0.3 on mango SKU — blender ratio drift suspected.",
+    impact: "Taste drag + QA panel feedback.",
+    recommendation: "Recalibrate blender ratio, validate vendor brix on receipt and dual-sign recipe at SKU changeover." }),
+
+  // Bangalore — Pouch Filler (specific machine, falls through to Packet Juices pool)
+  Q({ id: "QI-BA-22", plantId: "P5", occurredAt: "12 Jul 2026, 09:40 AM", priority: "high",
+    qualityIssue: "Leaker", machineArea: "Pouch Filler",
+    possibleReason: "Seal jaw temperature low, film tension low, jaw contamination",
+    description: "Pouch Filler reporting 5 leakers/hr on pouch juice line — seal jaw suspect.",
+    impact: "Field rejects + product loss in distribution.",
+    recommendation: "Raise seal jaw temperature, validate film tension and clean jaws every 4 hours." }),
+  Q({ id: "QI-BA-23", plantId: "P5", occurredAt: "14 Jul 2026, 11:15 AM", priority: "med",
+    qualityIssue: "Seal Leak", machineArea: "Pouch Filler",
+    possibleReason: "Jaw alignment off, film splice failure, jaw heat-up too short",
+    description: "Pouch Filler producing micro-seal leaks on 3 packs/hr after film roll change.",
+    impact: "Shelf life impact + customer complaint exposure.",
+    recommendation: "Recalibrate seal jaw alignment, retrain operators on splice quality and validate jaw heat-up cycle." }),
+  Q({ id: "QI-BA-24", plantId: "P5", occurredAt: "16 Jul 2026, 03:55 PM", priority: "low",
+    qualityIssue: "Carton Seal Misalign", machineArea: "Pouch Filler",
+    possibleReason: "Pouch feed mismatch, sealing wheel misaligned, glue temperature drift",
+    description: "Pouch Filler producing misaligned seals on 4 packs/hr on pouch juice line.",
+    impact: "Visual reject + brand consistency impact.",
+    recommendation: "Recalibrate sealing wheel, validate pouch feed and check glue temperature." }),
+  Q({ id: "QI-BA-25", plantId: "P5", occurredAt: "18 Jul 2026, 10:30 AM", priority: "low",
+    qualityIssue: "Spoilage", machineArea: "Pouch Filler",
+    possibleReason: "Post-fill recontamination, sterile zone breach, packaging integrity compromise",
+    description: "Day-5 incubation showing 1 micro-positive pouch from Pouch Filler — sterile zone suspect.",
+    impact: "Batch hold + market recall risk if not contained.",
+    recommendation: "Audit sterile zone integrity, validate post-fill exposure window and rerun thermal challenge." }),
+  Q({ id: "QI-BA-26", plantId: "P5", occurredAt: "20 Jul 2026, 02:00 PM", priority: "low",
+    qualityIssue: "Carton Crush", machineArea: "Pouch Filler",
+    possibleReason: "Conveyor accumulation pressure high, pouch structural variance",
+    description: "Crushed pouches downstream of Pouch Filler — accumulation pressure high.",
+    impact: "Visual reject + downstream cartoner jam.",
+    recommendation: "Reduce conveyor accumulation pressure and validate pouch supplier structural spec." }),
+
+  // Bangalore — Pouch Cartoner (specific machine, /cartoner/ pool)
+  Q({ id: "QI-BA-27", plantId: "P5", occurredAt: "22 Jul 2026, 09:50 AM", priority: "low",
+    qualityIssue: "Mis-Label", machineArea: "Pouch Cartoner",
+    possibleReason: "Magazine wrong SKU loaded, vision misread, swap missed at changeover",
+    description: "Mis-labelled cartons flagged at FG sampling on pouch juice line.",
+    impact: "Brand–pack mismatch + traceability risk.",
+    recommendation: "Lock SKU magazine swap as a CCP step with dual sign-off." }),
+  Q({ id: "QI-BA-28", plantId: "P5", occurredAt: "24 Jul 2026, 03:25 PM", priority: "low",
+    qualityIssue: "Date Code Missing", machineArea: "Pouch Cartoner",
+    possibleReason: "Coder ink low, sync drift, nozzle blockage",
+    description: "Sporadic missing date codes on pouch juice cartons.",
+    impact: "Traceability compliance gap.",
+    recommendation: "Refill ink, validate sync signal and add daily coder self-test to shift checklist." }),
 ];
 
 /* ───────────────────────── PRODUCTIVITY (5-col format) ───────────────── */

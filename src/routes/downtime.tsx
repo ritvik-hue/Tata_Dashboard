@@ -11,7 +11,8 @@ import {
   lineById, machineById, plantById, type DowntimeEvent,
 } from "@/lib/mock-data";
 import { DowntimeReasonModal } from "@/components/DowntimeReasonModal";
-import { AIRecommendations } from "@/components/AIRecommendations";
+import { RecommendationsTable } from "@/components/RecommendationsTable";
+import { PRODUCTIVITY_RECS, PRODUCTIVITY_COLUMNS, machineKey, type ProductivityRec } from "@/data/recommendations";
 import { AlertTriangle, Pencil, ChevronRight, Activity } from "lucide-react";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { z } from "zod";
@@ -30,6 +31,13 @@ export const Route = createFileRoute("/downtime")({
 
 const fmtTime = (t: string) =>
   new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }).replace(",", " ·");
+
+/** Match Productivity rec.machine to a MACHINES.name. Strict canonical-key
+ *  match so e.g. Spiral Mixer doesn't pull Wafer Batter Mixer rows. */
+function prodRecMatchesMachine(rec: ProductivityRec, machineName: string, plantId: string): boolean {
+  if (plantId !== "all" && rec.plantId !== plantId) return false;
+  return machineKey(rec.machine) === machineKey(machineName);
+}
 const fmtDur = (min: number) => {
   const h = Math.floor(min / 60), m = Math.floor(min % 60), s = Math.round((min % 1) * 60);
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
@@ -177,13 +185,23 @@ function DowntimePage() {
         </Card>
       </div>
 
-      {/* AI Recommendations — context-aware */}
-      <AIRecommendations
-        kind="downtime"
-        plantId={plant !== "all" ? plant : undefined}
-        lineId={line !== "all" ? line : undefined}
-        machineId={machine !== "all" ? machine : undefined}
-      />
+      {/* Machine-specific Productivity recommendations — only when a single
+          machine is in scope. Filter chips suppressed so the operator sees
+          just the OEE-loss recommendations for this machine. */}
+      {machine !== "all" && (() => {
+        const sel = machineById(machine);
+        if (!sel) return null;
+        const rows = PRODUCTIVITY_RECS.filter((r) => prodRecMatchesMachine(r, sel.name, plant));
+        if (rows.length === 0) return null;
+        return (
+          <RecommendationsTable
+            title={`Productivity Recommendations · ${sel.name}`}
+            rows={rows}
+            columns={PRODUCTIVITY_COLUMNS}
+            hideFilters
+          />
+        );
+      })()}
 
       {/* Events Timeline Table */}
       <Card className="bg-surface">

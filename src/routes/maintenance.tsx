@@ -44,6 +44,10 @@ const r = (seed: string, lo: number, hi: number) => lo + hash(seed) * (hi - lo);
 
 type Kpi = {
   availability: number;  // 0..1
+  /** Whether this machine counts as "active" for line aggregation. Mirrors
+   *  PROD_LINES: status !== "down" && status !== "idle". Changeover machines
+   *  ARE active (their availability is 0, which correctly drags the average). */
+  active: boolean;
   downtimeMin: number;   // total minutes (current month)
   events: number;        // total downtime events
   openEvents: number;    // currently open
@@ -54,26 +58,39 @@ type Kpi = {
 const SHIFT_MIN_MONTH = 480 * 30; // 8hr × 30d baseline window
 
 function machineKpi(machineId: string): Kpi {
-  const availability = +r(machineId + "av", 0.72, 0.98).toFixed(3);
+  // Availability is the canonical MACHINES.availability set in mock-data — the
+  // same source PROD_LINES averages for the Production dashboard. Reading it
+  // here keeps Production and Maintenance in lockstep for every machine.
+  const m = MACHINES.find((mm) => mm.id === machineId);
+  const availability = m?.availability ?? 0;
+  const active = !!m && m.status !== "down" && m.status !== "idle";
   const downtimeMin = Math.round((1 - availability) * SHIFT_MIN_MONTH);
   const events = Math.max(1, Math.round(r(machineId + "ev", 2, 18)));
   const openEvents = Math.round(r(machineId + "op", 0, 1.49)); // 0 or 1
   const mttr = events > 0 ? +(downtimeMin / events).toFixed(1) : 0;
   const upMin = SHIFT_MIN_MONTH - downtimeMin;
   const mtbf = events > 0 ? +(upMin / 60 / events).toFixed(1) : 0;
-  return { availability, downtimeMin, events, openEvents, mttr, mtbf };
+  return { availability, active, downtimeMin, events, openEvents, mttr, mtbf };
 }
 
 function aggregateKpi(kpis: Kpi[]): Kpi {
-  if (!kpis.length) return { availability: 0, downtimeMin: 0, events: 0, openEvents: 0, mttr: 0, mtbf: 0 };
+  if (!kpis.length) return { availability: 0, active: false, downtimeMin: 0, events: 0, openEvents: 0, mttr: 0, mtbf: 0 };
+  // Availability aggregation MUST mirror PROD_LINES exactly: average over
+  // status-based active machines (excluding "down" and "idle"; changeover stays
+  // in the denominator with its availability 0, which correctly drags the avg).
+  const activeKpis = kpis.filter((k) => k.active);
+  const availability = activeKpis.length
+    ? +(activeKpis.reduce((s, k) => s + k.availability, 0) / activeKpis.length).toFixed(3)
+    : 0;
   const downtimeMin = kpis.reduce((s, k) => s + k.downtimeMin, 0);
   const events = kpis.reduce((s, k) => s + k.events, 0);
   const openEvents = kpis.reduce((s, k) => s + k.openEvents, 0);
-  const availability = +(kpis.reduce((s, k) => s + k.availability, 0) / kpis.length).toFixed(3);
   const mttr = events > 0 ? +(downtimeMin / events).toFixed(1) : 0;
   const totalUp = kpis.length * SHIFT_MIN_MONTH - downtimeMin;
   const mtbf = events > 0 ? +(totalUp / 60 / events).toFixed(1) : 0;
-  return { availability, downtimeMin, events, openEvents, mttr, mtbf };
+  // An aggregated node (line/plant) is "active" if it has at least one active machine.
+  const anyActive = kpis.some((k) => k.active);
+  return { availability, active: anyActive, downtimeMin, events, openEvents, mttr, mtbf };
 }
 
 // Build hierarchy
