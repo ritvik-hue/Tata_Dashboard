@@ -18,9 +18,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   PLANTS, LINES, MACHINES, PLAN, REJECTION_REASONS, REJECTION_EVENTS,
+  REJECTION_REASONS_BY_PRODUCT,
   lineById, machineById, plantById,
 } from "@/lib/mock-data";
-import { ChevronRight, Activity, Save, AlertTriangle } from "lucide-react";
+import { ChevronRight, Activity, AlertTriangle, Mail, Send } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
 
 const rejectionSearch = z.object({
@@ -48,6 +50,10 @@ interface ProdEvent {
   produced: number;
   rejected: number;
   reason: string | null;
+  /** Marks that the reason came from a seeded REJECTION_EVENT (rather than the
+   *  product default). Used so later seeded events in the same window don't
+   *  overwrite an already-real reason. */
+  reasonFromEvent?: boolean;
 }
 
 /**
@@ -60,6 +66,11 @@ function productionEventsFor(machineId: string): ProdEvent[] {
   if (!m) return [];
   const plans = PLAN.filter((p) => p.lineId === m.lineId && p.status !== "scheduled");
   const evts: ProdEvent[] = [];
+  // Default reason pool keyed by the product running on this line — so every
+  // event is pre-populated with a sensible reason; the user can override or
+  // add more via the multiselect.
+  const line = LINES.find((l) => l.id === m.lineId);
+  const reasonPool = REJECTION_REASONS_BY_PRODUCT[line?.product ?? ""] ?? REJECTION_REASONS_BY_PRODUCT.Beverages;
   plans.forEach((p, pi) => {
     const start = +new Date(p.startTime);
     const end = +new Date(p.endTime);
@@ -69,6 +80,7 @@ function productionEventsFor(machineId: string): ProdEvent[] {
     const perSeg = Math.round(p.actualQty / segs);
     for (let i = 0; i < segs; i++) {
       const seed = (pi * 7 + i * 3 + machineId.length) % 9;
+      const defaultReason = reasonPool[(pi + i) % reasonPool.length];
       evts.push({
         id: `${p.id}-${machineId}-${i}`,
         machineId,
@@ -78,7 +90,7 @@ function productionEventsFor(machineId: string): ProdEvent[] {
         batchNo: p.batchNo,
         produced: perSeg + seed * 3,
         rejected: 0,
-        reason: null,
+        reason: defaultReason,
       });
     }
   });
@@ -96,8 +108,13 @@ function productionEventsFor(machineId: string): ProdEvent[] {
     });
     if (target) {
       target.rejected += rej.qty;
-      // First rejection assigns the reason; later collisions add qty but keep the original reason.
-      if (!target.reason) target.reason = rej.reason;
+      // If the default reason hasn't been overridden by a real rejection yet,
+      // replace it with the seeded one. Subsequent real rejections in the same
+      // window keep adding qty but the first seeded reason wins.
+      if (!target.reasonFromEvent) {
+        target.reason = rej.reason;
+        target.reasonFromEvent = true;
+      }
     } else {
       // Orphan rejection (outside any plan window) — surface it as its own row
       const fallbackPlan = plans[0];
@@ -111,6 +128,7 @@ function productionEventsFor(machineId: string): ProdEvent[] {
         produced: 0,
         rejected: rej.qty,
         reason: rej.reason,
+        reasonFromEvent: true,
       });
     }
   }
@@ -199,13 +217,11 @@ function RejectionPage() {
     });
   };
 
-  const saveRow = (id: string) => {
+  const [escalateFor, setEscalateFor] = useState<ProdEvent | null>(null);
+  const openEscalate = (id: string) => {
     const ev = events.find((e) => e.id === id);
     if (!ev) return;
-    if (ev.rejected <= 0) { toast.error("Enter a rejection quantity"); return; }
-    if (!ev.reason) { toast.error("Select a reason"); return; }
-    if (ev.rejected > ev.produced) { toast.error("Rejected cannot exceed produced"); return; }
-    toast.success(`${ev.rejected} units logged · ${ev.reason}`);
+    setEscalateFor(ev);
   };
 
   if (initialLoading) return <PageSkeleton kpis={0} rows={6} />;
@@ -350,8 +366,8 @@ function RejectionPage() {
                           />
                         </td>
                         <td className="px-3 py-3 text-right" onClick={(ev) => ev.stopPropagation()}>
-                          <Button size="sm" variant={filled ? "default" : "outline"} onClick={() => saveRow(e.id)}>
-                            <Save className="size-3 mr-1" /> Log
+                          <Button size="sm" variant={filled ? "default" : "outline"} onClick={() => openEscalate(e.id)}>
+                            <Mail className="size-3 mr-1" /> Escalate
                           </Button>
                         </td>
                       </tr>
@@ -370,6 +386,127 @@ function RejectionPage() {
           </div>
         </CardContent>
       </Card>
+
+      <EscalateDialog
+        event={escalateFor}
+        machineName={m?.name}
+        lineName={l?.name}
+        plantName={p?.name}
+        onClose={() => setEscalateFor(null)}
+      />
+    </div>
+  );
+}
+
+function EscalateDialog({
+  event, machineName, lineName, plantName, onClose,
+}: {
+  event: ProdEvent | null;
+  machineName?: string;
+  lineName?: string;
+  plantName?: string;
+  onClose: () => void;
+}) {
+  const [to, setTo] = useState("plant.head@faclon.com");
+  const [cc, setCc] = useState("quality.manager@faclon.com");
+  const [body, setBody] = useState("");
+
+  // Reset on each open
+  useEffect(() => {
+    if (!event) return;
+    setTo("plant.head@faclon.com");
+    setCc("quality.manager@faclon.com");
+    setBody(
+      `Hi,\n\nFlagging the rejection event below for review. Please advise on corrective action.\n\nThanks`,
+    );
+  }, [event?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!event) return null;
+
+  const fmt = (iso: string) => new Date(iso).toLocaleString("en-IN", {
+    day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false,
+  });
+  const subject = `Rejection escalation · ${machineName ?? "Machine"} · ${event.batchNo}`;
+
+  const send = () => {
+    if (!to.trim()) { toast.error("Recipient required"); return; }
+    toast.success(`Escalation sent to ${to}${cc ? ` · cc ${cc}` : ""}`);
+    onClose();
+  };
+
+  return (
+    <Dialog open={!!event} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="text-base">Escalate rejection event</DialogTitle>
+          <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{subject}</div>
+        </DialogHeader>
+
+        <div className="space-y-3 text-sm">
+          <div>
+            <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">To</Label>
+            <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="recipient@example.com" className="h-9 mt-1" />
+          </div>
+          <div>
+            <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">CC</Label>
+            <Input value={cc} onChange={(e) => setCc(e.target.value)} placeholder="cc@example.com (optional)" className="h-9 mt-1" />
+          </div>
+          <div>
+            <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Body</Label>
+            <textarea
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              rows={4}
+              className="selectable w-full mt-1 rounded-md border border-border bg-background px-2 py-1.5 text-sm outline-none focus:border-primary"
+            />
+          </div>
+
+          {/* Log already attached */}
+          <div className="rounded-md border border-border bg-muted/30 p-3 space-y-2">
+            <div className="text-[10px] uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <AlertTriangle className="size-3" /> Log attached
+            </div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+              <Field2 label="Plant">{plantName ?? "—"}</Field2>
+              <Field2 label="Line">{lineName ?? "—"}</Field2>
+              <Field2 label="Machine">{machineName ?? "—"}</Field2>
+              <Field2 label="SKU">{event.sku}</Field2>
+              <Field2 label="Batch">{event.batchNo}</Field2>
+              <Field2 label="Window">{fmt(event.startTime)} → {fmt(event.endTime)}</Field2>
+              <Field2 label="Produced">{event.produced.toLocaleString()}</Field2>
+              <Field2 label="Rejected">
+                <span className="text-status-down font-semibold">{event.rejected.toLocaleString()}</span>
+                {event.produced > 0 && (
+                  <span className="text-muted-foreground ml-1">
+                    · {((event.rejected / event.produced) * 100).toFixed(1)}%
+                  </span>
+                )}
+              </Field2>
+              <div className="col-span-2">
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Reason</div>
+                <div className="font-medium mt-0.5">{event.reason ?? "—"}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={send} className="gap-1.5">
+            <Send className="size-3.5" />
+            Send
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Field2({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="font-medium mt-0.5">{children}</div>
     </div>
   );
 }

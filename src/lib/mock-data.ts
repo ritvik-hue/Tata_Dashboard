@@ -339,7 +339,7 @@ function makeRandom(seed: string) {
   };
 }
 
-const REJECTION_REASONS_BY_PRODUCT: Record<string, string[]> = {
+export const REJECTION_REASONS_BY_PRODUCT: Record<string, string[]> = {
   Beverages: [
     // ordered roughly by frequency (Pareto pick favours earlier entries)
     "Cap torque drift", "Cap loose", "Fill level low", "Underweight",
