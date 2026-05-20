@@ -19,6 +19,7 @@ import { LineCarousel } from "@/components/LineCarousel";
 import { KpiCard } from "@/components/KpiCard";
 import { QualityAnalysisTab } from "@/components/QualityAnalysis";
 import { QualityRecommendationsTab } from "@/components/QualityRecommendations";
+import { DateRangePicker, DEFAULT_RANGE, type DateRange } from "@/components/DateRangePicker";
 
 const qualitySearch = z.object({ plant: z.string().optional(), line: z.string().optional() });
 
@@ -36,6 +37,7 @@ function QualityPage() {
   const navigate = useNavigate({ from: "/quality" });
   const plantId = search.plant && PLANTS.some((p) => p.id === search.plant) ? search.plant : undefined;
   const setPlant = (id: string | undefined) => navigate({ search: id ? { plant: id } : {} });
+  const [range, setRange] = useState<DateRange>(DEFAULT_RANGE);
 
   if (loading) return <PageSkeleton kpis={4} rows={5} />;
 
@@ -47,11 +49,14 @@ function QualityPage() {
       </div>
 
       <Tabs defaultValue="live">
-        <TabsList>
-          <TabsTrigger value="live">Live</TabsTrigger>
-          <TabsTrigger value="analysis">Analysis</TabsTrigger>
-          <TabsTrigger value="recommend">Recommendations</TabsTrigger>
-        </TabsList>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <TabsList>
+            <TabsTrigger value="live">Live</TabsTrigger>
+            <TabsTrigger value="analysis">Analysis</TabsTrigger>
+            <TabsTrigger value="recommend">Recommendations</TabsTrigger>
+          </TabsList>
+          <DateRangePicker value={range} onChange={setRange} />
+        </div>
 
         <TabsContent value="live" className="mt-4 space-y-4">
           {plantId
@@ -60,7 +65,7 @@ function QualityPage() {
         </TabsContent>
 
         <TabsContent value="analysis" className="mt-4 space-y-4">
-          <QualityAnalysisTab />
+          <QualityAnalysisTab range={range} onRangeChange={setRange} />
         </TabsContent>
 
         <TabsContent value="recommend" className="mt-4">

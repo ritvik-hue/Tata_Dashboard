@@ -122,7 +122,7 @@ function buildPillars(factor: number): Pillar[] {
   const sustPlants: PlantValue[] = codes.map((c) => {
     const pid = CODE_TO_PID[c];
     const v = +((SUSTAINABILITY_BY_PLANT[pid]?.carbon ?? 0) * invFactor).toFixed(2);
-    return { code: c, value: v, status: statusFor({ red: (vv) => vv > 0.22, amber: (vv) => vv > 0.19 }, v) };
+    return { code: c, value: v, status: statusFor({ red: (vv) => vv > 2.2, amber: (vv) => vv > 1.9 }, v) };
   });
   const groupSust = +(sustPlants.reduce((s, p) => s + p.value, 0) / sustPlants.length).toFixed(2);
 
@@ -213,7 +213,7 @@ function buildPillars(factor: number): Pillar[] {
   PLANTS.forEach((p) => { sustBaseline[p.id] = SUSTAINABILITY_BY_PLANT[p.id]?.carbon ?? 0; });
   const sustTrend7 = groupTrend7(
     sustBaseline,
-    { red: (v) => v > 0.22, amber: (v) => v > 0.19 },
+    { red: (v) => v > 2.2, amber: (v) => v > 1.9 },
     { aggregate: "avg", variance: 0.06, seed: 67, decimals: 3 },
   );
 
@@ -234,7 +234,7 @@ function buildPillars(factor: number): Pillar[] {
         { label: "PPE compliance", value: `${sfAvgPPE}%` },
       ],
       trend7d: safetyTrend7,
-      insightText: <><b className="font-semibold">Pune</b> {safetyV.PUN} incidents · CAPA overdue from March incident</>,
+      insightText: <><b className="font-semibold">Pune</b> · {safetyV.PUN} incidents · CAPA overdue from March</>,
       insightSeverity: "bad",
     },
     {
@@ -255,7 +255,7 @@ function buildPillars(factor: number): Pillar[] {
         { label: "Lab pass · 1st try", value: `${qAvg("labPass")}%` },
       ],
       trend7d: qualityTrend7,
-      insightText: <><b className="font-semibold">Pune</b> FPY 93.4% · masala packer driving group drag</>,
+      insightText: <><b className="font-semibold">Pune</b> · FPY 93.4% · masala packer dragging group yield</>,
       insightSeverity: "warn",
     },
     {
@@ -275,7 +275,7 @@ function buildPillars(factor: number): Pillar[] {
         { label: "Overtime hrs", value: cOT.toLocaleString() },
       ],
       trend7d: costTrend7,
-      insightText: <><b className="font-semibold">Pune</b> +6.2% · raw material price + yield drop both hit</>,
+      insightText: <><b className="font-semibold">Pune</b> · +6.2% · raw material price + yield drop hit</>,
       insightSeverity: "bad",
     },
     {
@@ -296,7 +296,7 @@ function buildPillars(factor: number): Pillar[] {
         { label: "Machines up", value: `${machinesOnline}/${MACHINES.length}` },
       ],
       trend7d: productivityTrend7,
-      insightText: <><b className="font-semibold">Pune</b> OEE 60% · sachet packer down · maintenance plan due</>,
+      insightText: <><b className="font-semibold">Pune</b> · OEE 60% · sachet packer down · PM due now</>,
       insightSeverity: "warn",
     },
     {
@@ -307,7 +307,7 @@ function buildPillars(factor: number): Pillar[] {
       badgeLabel: "off track", badgeStatus: worstStatus(sustPlants),
       plants: sustPlants,
       chartTitle: "Carbon intensity · by plant",
-      chartYRange: { min: 0.10, max: 0.25 },
+      chartYRange: { min: 1.0, max: 2.5 },
       chartYFormat: (v) => v.toFixed(2),
       subChips: [
         { label: "Energy / kg", value: `${sAvg("energy")} kWh` },
@@ -316,7 +316,7 @@ function buildPillars(factor: number): Pillar[] {
         { label: "Renewable share", value: `${sAvg("renewable")}%` },
       ],
       trend7d: sustTrend7,
-      insightText: <>Renewable share 34% · pace below 50% by 2027 target</>,
+      insightText: <><b className="font-semibold">Group</b> · renewable 34% · pace below 50% target 2027</>,
       insightSeverity: "warn",
     },
   ];
@@ -352,14 +352,14 @@ function CXODashboard() {
   const month = new Date().toLocaleString("default", { month: "long", year: "numeric" });
 
   return (
-    <div className="p-3 h-[calc(100vh-3.5rem)] flex flex-col gap-2 overflow-hidden">
+    <div className="p-3 flex flex-col gap-2 min-h-[calc(100vh-3.5rem)]">
       <div className="flex items-center gap-3 flex-wrap">
         <h1 className="text-base font-semibold tracking-tight">CXO Operations</h1>
         <span className="text-xs text-muted-foreground">{month} · {PLANTS.length} plants</span>
         <StatusLegend />
       </div>
 
-      <div className="grid grid-cols-5 gap-2 flex-1 min-h-0">
+      <div className="grid grid-cols-5 auto-rows-fr gap-2 items-stretch flex-1">
         {pillars.map((p) => (
           <PillarColumn key={p.id} pillar={p} onDrill={(code) => drillTo(p.id, code)} />
         ))}
@@ -392,7 +392,7 @@ function StatusLegend() {
 
 function PillarColumn({ pillar, onDrill }: { pillar: Pillar; onDrill: DrillHandler }) {
   return (
-    <div className="flex flex-col gap-2 bg-card border border-border rounded-lg p-3 min-w-0 min-h-0 overflow-y-auto group">
+    <div className="flex flex-col gap-2 bg-card border border-border rounded-lg p-3 min-w-0 h-full group">
       <PillarHead p={pillar} onDrill={onDrill} />
       <PillarHero p={pillar} onDrill={onDrill} />
       <PillarSparkline p={pillar} />
@@ -594,8 +594,15 @@ function PillarInsight({ p }: { p: Pillar }) {
     : p.insightSeverity === "warn" ? "border-l-status-warning bg-status-warning/10 text-status-warning"
     : "border-l-status-running bg-status-running/10 text-status-running";
   return (
-    <div className={cn("border-l-2 rounded-r px-2 py-1.5 text-[10px] leading-snug mt-auto", cls)}>
-      {p.insightText}
+    <div className={cn(
+      "border-l-2 rounded-r px-2 py-1.5 text-[10px] leading-snug mt-auto",
+      // Min-height = two lines worth of text at this font size + padding.
+      // Guarantees the box is the same height across all five pillars even if
+      // one insight wraps and another doesn't at a given zoom level.
+      "min-h-[44px] flex items-center",
+      cls,
+    )}>
+      <span>{p.insightText}</span>
     </div>
   );
 }

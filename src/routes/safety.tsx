@@ -22,6 +22,7 @@ import { PlantSelector } from "@/components/PlantSelector";
 import { LineCarousel } from "@/components/LineCarousel";
 import { SafetyIncidentsModal, type IncidentCategory } from "@/components/SafetyIncidentsModal";
 import { ParetoChart } from "@/components/ParetoChart";
+import { DateRangePicker, DEFAULT_RANGE, type DateRange } from "@/components/DateRangePicker";
 import { cn } from "@/lib/utils";
 
 const search = z.object({ plant: z.string().optional(), line: z.string().optional() });
@@ -54,7 +55,7 @@ function SafetyPage() {
   const navigate = useNavigate({ from: "/safety" });
   const plantId = s.plant && PLANTS.some((p) => p.id === s.plant) ? s.plant : undefined;
   const setPlant = (id: string | undefined) => navigate({ search: id ? { plant: id } : {} });
-  const plant = plantId ? plantById(plantId) : undefined;
+  const [range, setRange] = useState<DateRange>(DEFAULT_RANGE);
 
   if (loading) return <PageSkeleton kpis={6} rows={5} />;
 
@@ -66,11 +67,14 @@ function SafetyPage() {
       </div>
 
       <Tabs defaultValue="live">
-        <TabsList>
-          <TabsTrigger value="live">Live</TabsTrigger>
-          <TabsTrigger value="analysis">Analysis</TabsTrigger>
-          <TabsTrigger value="recommend">Recommendations</TabsTrigger>
-        </TabsList>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <TabsList>
+            <TabsTrigger value="live">Live</TabsTrigger>
+            <TabsTrigger value="analysis">Analysis</TabsTrigger>
+            <TabsTrigger value="recommend">Recommendations</TabsTrigger>
+          </TabsList>
+          <DateRangePicker value={range} onChange={setRange} />
+        </div>
         <TabsContent value="live" className="mt-4 space-y-4">
           {plantId ? <SinglePlantView plantId={plantId} /> : <AllPlantsView onPickPlant={setPlant} />}
         </TabsContent>
@@ -253,17 +257,32 @@ function SinglePlantView({ plantId }: { plantId: string }) {
   const [modal, setModal] = useState<{ category: IncidentCategory; count: number } | null>(null);
   const openModal = (category: IncidentCategory, count: number) => setModal({ category, count });
 
-  // Derived per-line numbers — deterministic narrowing of plant-level KPIs.
+  // Derived per-line numbers — deterministic narrowing of plant-level KPIs so
+  // every metric reacts when the user picks a line in the carousel.
   const lineCount = LINES.filter((l) => l.plantId === plantId).length || 1;
   const seed = lineId ? lineId.charCodeAt(lineId.length - 1) : 0;
+  const split = (total: number, extra = 0) =>
+    Math.max(0, Math.round(total / lineCount) + (seed % (extra + 1)));
   const lineSplit = lineId
     ? {
-        openCAPA: Math.max(0, Math.round(k.openCAPA / lineCount) + (seed % 2)),
-        overdueCAPA: Math.max(0, Math.round(k.overdueCAPA / lineCount)),
-        activePermits: Math.max(0, Math.round(k.activePermits / lineCount) + (seed % 2)),
-        nearMiss: Math.max(0, Math.round(k.nearMiss / lineCount) + (seed % 4)),
+        violations30d: split(k.violations30d, 3),
+        incidents30d: split(k.incidents30d, 2),
+        openCAPA: split(k.openCAPA, 2),
+        overdueCAPA: split(k.overdueCAPA, 1),
+        activePermits: split(k.activePermits, 2),
+        nearMiss: split(k.nearMiss, 4),
+        // PPE compliance: small ±delta around plant baseline, clamped 78–100.
+        ppe: Math.max(78, Math.min(100, k.ppe + (((seed % 9) - 4)))),
       }
-    : { openCAPA: k.openCAPA, overdueCAPA: k.overdueCAPA, activePermits: k.activePermits, nearMiss: k.nearMiss };
+    : {
+        violations30d: k.violations30d,
+        incidents30d: k.incidents30d,
+        openCAPA: k.openCAPA,
+        overdueCAPA: k.overdueCAPA,
+        activePermits: k.activePermits,
+        nearMiss: k.nearMiss,
+        ppe: k.ppe,
+      };
 
   return (
     <>
@@ -289,25 +308,24 @@ function SinglePlantView({ plantId }: { plantId: string }) {
       {line && (
         <div className="text-xs text-muted-foreground">
           Showing safety signals for <span className="text-foreground font-medium">{line.name}</span>.
-          Plant-wide metrics (LTIFR, violations, incidents) remain at plant level.
         </div>
       )}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <KpiCard label="Violations · 30d" value={k.violations30d.toString()}
-          accent={k.violations30d <= 5 ? "running" : k.violations30d <= 15 ? "warning" : "down"}
+        <KpiCard label={lineId ? "Violations · Line" : "Violations · 30d"} value={lineSplit.violations30d.toString()}
+          accent={lineSplit.violations30d <= 5 ? "running" : lineSplit.violations30d <= 15 ? "warning" : "down"}
           icon={<Shield className="size-4" />} hint="PPE · permit · SOP breaches"
-          onClick={() => openModal("violations", k.violations30d)} drillHint={`View ${k.violations30d} violations`} />
-        <KpiCard label="Incidents · 30d" value={k.incidents30d.toString()}
-          accent={k.incidents30d <= 2 ? "running" : k.incidents30d <= 5 ? "warning" : "down"}
+          onClick={() => openModal("violations", lineSplit.violations30d)} drillHint={`View ${lineSplit.violations30d} violations`} />
+        <KpiCard label={lineId ? "Incidents · Line" : "Incidents · 30d"} value={lineSplit.incidents30d.toString()}
+          accent={lineSplit.incidents30d <= 2 ? "running" : lineSplit.incidents30d <= 5 ? "warning" : "down"}
           icon={<ShieldCheck className="size-4" />} hint={`LTIFR ${k.ltifr.toFixed(2)} · target <1.0`}
-          onClick={() => openModal("incidents", k.incidents30d)} drillHint={`View ${k.incidents30d} incidents`} />
+          onClick={() => openModal("incidents", lineSplit.incidents30d)} drillHint={`View ${lineSplit.incidents30d} incidents`} />
         <KpiCard label={lineId ? "Near-miss · Line" : "Near-miss · 30d"} value={lineSplit.nearMiss.toString()} accent="running"
           icon={<AlertTriangle className="size-4" />} hint="target ≥30/month"
           onClick={() => openModal("nearMiss", lineSplit.nearMiss)} drillHint={`View ${lineSplit.nearMiss} near-miss reports`} />
-        <KpiCard label="PPE Compliance" value={`${k.ppe}%`}
-          accent={k.ppe >= 95 ? "running" : "warning"} icon={<HardHat className="size-4" />} hint="target ≥95%"
-          onClick={() => openModal("ppe", 100 - k.ppe)} drillHint={`View ${100 - k.ppe} non-compliance records`} />
+        <KpiCard label={lineId ? "PPE · Line" : "PPE Compliance"} value={`${lineSplit.ppe}%`}
+          accent={lineSplit.ppe >= 95 ? "running" : "warning"} icon={<HardHat className="size-4" />} hint="target ≥95%"
+          onClick={() => openModal("ppe", 100 - lineSplit.ppe)} drillHint={`View ${100 - lineSplit.ppe} non-compliance records`} />
       </div>
       <SafetyIncidentsModal
         category={modal?.category ?? null}
@@ -325,7 +343,7 @@ function SinglePlantView({ plantId }: { plantId: string }) {
         <Card className="bg-surface">
           <CardHeader className="pb-2"><CardTitle className="text-sm">Open CAPA · Safety</CardTitle></CardHeader>
           <CardContent className="space-y-2">
-            {CAPA_LIST.slice(0, k.openCAPA).map((c, i) => (
+            {CAPA_LIST.slice(0, lineSplit.openCAPA).map((c, i) => (
               <div key={i} className="flex items-center justify-between rounded-md border border-border bg-card p-3">
                 <div className="min-w-0">
                   <div className="text-sm font-medium leading-tight truncate">{c.title}</div>

@@ -11,6 +11,7 @@ import { PLANTS, LINES, MACHINES, lineById, plantById, plantTrend, DOWNTIME_EVEN
 import { PlantTrendChart } from "@/components/PlantTrendChart";
 import { PlantRanking } from "@/components/PlantRanking";
 import { ParetoChart } from "@/components/ParetoChart";
+import { DateRangePicker, DEFAULT_RANGE, type DateRange } from "@/components/DateRangePicker";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { PlantSelector } from "@/components/PlantSelector";
 import { LineCarousel } from "@/components/LineCarousel";
@@ -103,7 +104,7 @@ function buildTree(): Row[] {
 
 function MaintenancePage() {
   const loading = useInitialLoad(400);
-  const [duration, setDuration] = useState("Current Month");
+  const [range, setRange] = useState<DateRange>(DEFAULT_RANGE);
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/maintenance" });
   const plantId = search.plant && PLANTS.some((p) => p.id === search.plant) ? search.plant : undefined;
@@ -197,18 +198,12 @@ function MaintenancePage() {
             <TabsTrigger value="recommend">Recommendations</TabsTrigger>
           </TabsList>
           <div className="inline-flex items-center gap-2 text-xs">
-            <Select value={duration} onValueChange={setDuration}>
-              <SelectTrigger className="h-8 w-44 bg-primary/10 text-primary border-primary/20 font-medium">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {["Current Shift", "Today", "Current Week", "Current Month", "Last 30 Days", "Last 90 Days"].map((d) => (
-                  <SelectItem key={d} value={d}>{d}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <DateRangePicker value={range} onChange={setRange} />
             <span className="font-mono text-muted-foreground inline-flex items-center gap-1.5">
-              <Calendar className="size-3.5" /> 01 May — 15 May 2026
+              <Calendar className="size-3.5" />
+              {new Date(range.start).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
+              {" — "}
+              {new Date(range.end).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "2-digit" })}
             </span>
           </div>
         </div>

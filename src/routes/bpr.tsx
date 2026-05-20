@@ -22,6 +22,7 @@ import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 const bprSearch = z.object({
   plant: z.string().optional(),
   line: z.string().optional(),
+  tab: z.enum(["active", "completed"]).optional(),
 });
 
 export const Route = createFileRoute("/bpr")({
@@ -46,7 +47,7 @@ function BPRPage() {
   const [lineId, setLineId] = useState<string>(
     search.line && LINES.some((l) => l.id === search.line) ? search.line : "all",
   );
-  const [tab, setTab] = useState<"active" | "completed">("active");
+  const [tab, setTab] = useState<"active" | "completed">(search.tab ?? "active");
   const [activeBprId, setActiveBprId] = useState<string | null>(null);
   const [drillMachineId, setDrillMachineId] = useState<string | null>(null);
 
@@ -190,11 +191,47 @@ interface BPRView {
   oee: number; machines: string[];
 }
 
+// Per-product baseline production parameters. Standard times/speeds vary by
+// what the line is making — beverages run fast bottle counts, masala runs by
+// pouches/min, cookies by kg/min, etc.
+const STANDARD_BY_PRODUCT: Record<string, { stdHours: number; stdSpeed: number; unit: string }> = {
+  Beverages:       { stdHours: 10, stdSpeed: 100, unit: "bottles / min" },
+  Cookies:         { stdHours: 8,  stdSpeed: 240, unit: "biscuits / min" },
+  Masala:          { stdHours: 12, stdSpeed: 65,  unit: "pouches / min" },
+  Soap:            { stdHours: 9,  stdSpeed: 90,  unit: "bars / min" },
+  "Packet Juices": { stdHours: 11, stdSpeed: 75,  unit: "packs / min" },
+};
+
+function hashSeed(s: string) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) / 0xffffffff;
+}
+
+function batchPerformance(bpr: BPRView, product: string) {
+  const def = STANDARD_BY_PRODUCT[product] ?? STANDARD_BY_PRODUCT.Beverages;
+  // Actual time from start/end (UTC); fall back to standard if missing.
+  const start = +new Date(bpr.startTime);
+  const end = bpr.endTime ? +new Date(bpr.endTime) : start + def.stdHours * 3600_000;
+  const actualHours = Math.max(0.5, (end - start) / 3600_000);
+  // Deterministic ±15% drift per batch so different SKUs read realistically.
+  const drift = 0.85 + hashSeed(bpr.id + "spd") * 0.25;
+  const actualSpeed = Math.round(def.stdSpeed * drift);
+  return {
+    stdHours: def.stdHours,
+    actualHours: +actualHours.toFixed(1),
+    stdSpeed: def.stdSpeed,
+    actualSpeed,
+    speedUnit: def.unit,
+  };
+}
+
 function BPRDetail({ bpr, onMachineClick }: { bpr: BPRView; onMachineClick: (id: string) => void }) {
   const line = lineById(bpr.lineId);
   const isCompleted = bpr.status === "completed";
   const pct = Math.min(100, Math.round((bpr.actualQty / bpr.targetQty) * 100));
   const machines = bpr.machines.map(machineById).filter(Boolean) as ReturnType<typeof machineById>[];
+  const perf = isCompleted ? batchPerformance(bpr, bpr.product) : null;
 
   return (
     <>
@@ -239,6 +276,56 @@ function BPRDetail({ bpr, onMachineClick }: { bpr: BPRView; onMachineClick: (id:
               <div className={`h-full ${isCompleted ? "bg-primary" : "bg-gradient-to-r from-status-running to-primary"} transition-all duration-700`} style={{ width: `${pct}%` }} />
             </div>
           </div>
+
+          {perf && (() => {
+            const timeOver = perf.actualHours > perf.stdHours;
+            const speedUnder = perf.actualSpeed < perf.stdSpeed;
+            const timeTone = timeOver ? "text-status-down" : "text-status-running";
+            const speedTone = speedUnder ? "text-status-down" : "text-status-running";
+            const timeDelta = perf.stdHours > 0 ? ((perf.actualHours - perf.stdHours) / perf.stdHours) * 100 : 0;
+            const speedDelta = perf.stdSpeed > 0 ? ((perf.actualSpeed - perf.stdSpeed) / perf.stdSpeed) * 100 : 0;
+            return (
+              <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="rounded-md border border-border bg-card/60 p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Clock className="size-3" /> Batch production time
+                  </div>
+                  <div className="mt-1.5 flex items-baseline justify-between gap-3 text-sm">
+                    <div>
+                      <div className="text-[10px] text-muted-foreground">Standard</div>
+                      <div className="num font-semibold tabular-nums">{perf.stdHours} hrs</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[10px] text-muted-foreground">Actual</div>
+                      <div className={`num font-semibold tabular-nums ${timeTone}`}>{perf.actualHours} hrs</div>
+                    </div>
+                  </div>
+                  <div className={`mt-2 text-[11px] ${timeTone}`}>
+                    {timeOver ? "↑" : "↓"} {Math.abs(timeDelta).toFixed(1)}% vs standard
+                  </div>
+                </div>
+
+                <div className="rounded-md border border-border bg-card/60 p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Gauge className="size-3" /> Line speed
+                  </div>
+                  <div className="mt-1.5 flex items-baseline justify-between gap-3 text-sm">
+                    <div>
+                      <div className="text-[10px] text-muted-foreground">Standard</div>
+                      <div className="num font-semibold tabular-nums">{perf.stdSpeed} {perf.speedUnit}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[10px] text-muted-foreground">Actual</div>
+                      <div className={`num font-semibold tabular-nums ${speedTone}`}>{perf.actualSpeed} {perf.speedUnit}</div>
+                    </div>
+                  </div>
+                  <div className={`mt-2 text-[11px] ${speedTone}`}>
+                    {speedUnder ? "↓" : "↑"} {Math.abs(speedDelta).toFixed(1)}% vs standard
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </CardContent>
       </Card>
 

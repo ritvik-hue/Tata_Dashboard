@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { applyChartTheme } from "@/lib/chartTheme";
 import { cn } from "@/lib/utils";
+import { DateRangePicker, DEFAULT_RANGE, rangeLabel, type DateRange } from "@/components/DateRangePicker";
 
 type Drawer = { open: boolean; title: string; rows: { time: string; ref: string; qty: string; reason: string; by: string }[] };
 
@@ -97,14 +98,20 @@ function zoneColor(value: number, metric: "fpy" | "reject" | "ccp" | "cpk"): str
   return value < 1.0 ? "#ef4444" : value < 1.33 ? "#f59e0b" : "#10b981";
 }
 
-export function QualityAnalysisTab() {
+export function QualityAnalysisTab({
+  range, onRangeChange: _onRangeChange,
+}: {
+  range?: DateRange;
+  onRangeChange?: (r: DateRange) => void;
+} = {}) {
+  void _onRangeChange;
+  const effectiveRange = range ?? DEFAULT_RANGE;
   const [plant, setPlant] = useState("pune");
   const [line, setLine] = useState("Cookie Line 1");
   const [machine, setMachine] = useState("all");
   const [shopfloor, setShopfloor] = useState("all");
   const [batch, setBatch] = useState("all");
   const [productType, setProductType] = useState("all");
-  const [range, setRange] = useState("week");
   const [periodicity, setPeriodicity] = useState("daily");
   const [drawer, setDrawer] = useState<Drawer>({ open: false, title: "", rows: [] });
 
@@ -117,7 +124,7 @@ export function QualityAnalysisTab() {
 
   const plantLabel = PLANTS.find((p) => p.v === plant)?.l ?? "All";
   const machines = MACHINES_BY_PLANT[plant] ?? [];
-  const dateLabel = ({ today: "Today", yesterday: "Yesterday", week: "Current Week", lastweek: "Last Week", "7": "Last 7 Days", "30": "Last 30 Days" } as Record<string, string>)[range] ?? range;
+  const dateLabel = rangeLabel(effectiveRange);
   const breadcrumb = `${plantLabel} › ${line} › ${machine === "all" ? "All Machines" : machine} · ${batch === "all" ? "All Batches" : batch} · ${dateLabel} · ${periodicity}`;
 
   const openRejectionDrawer = (reason: string) => setDrawer({
@@ -151,7 +158,12 @@ export function QualityAnalysisTab() {
     })),
   });
 
-  const showDrilldown = machine !== "all" && (range === "today" || range === "yesterday" || range === "7" || range === "week");
+  // Show drill-down detail for narrower windows (<= ~7 days).
+  const rangeDays = Math.max(
+    1,
+    Math.round((new Date(effectiveRange.end).getTime() - new Date(effectiveRange.start).getTime()) / 86_400_000),
+  );
+  const showDrilldown = machine !== "all" && rangeDays <= 7;
 
   return (
     <div className="space-y-4">
@@ -165,15 +177,7 @@ export function QualityAnalysisTab() {
           <FilterSelect value={batch} onChange={setBatch} label="Batch" options={[{ v: "all", l: "All Batches" }, { v: "BPR-CK-1043", l: "BPR-CK-1043" }, { v: "BPR-CK-1044", l: "BPR-CK-1044" }, { v: "BPR-CK-1045", l: "BPR-CK-1045" }]} />
           <FilterSelect value={productType} onChange={setProductType} label="Product Type" options={[{ v: "all", l: "All" }, { v: "primary", l: "Primary" }, { v: "secondary", l: "Secondary" }]} />
         </div>
-        <div className="flex flex-wrap gap-2 items-center justify-between">
-          <div className="flex flex-wrap gap-1">
-            {[
-              { v: "today", l: "Today" }, { v: "yesterday", l: "Yesterday" }, { v: "week", l: "Current Week" },
-              { v: "lastweek", l: "Last Week" }, { v: "7", l: "Last 7d" }, { v: "30", l: "Last 30d" },
-            ].map((c) => (
-              <Button key={c.v} size="sm" variant={range === c.v ? "default" : "outline"} className="h-7 text-xs px-2" onClick={() => setRange(c.v)}>{c.l}</Button>
-            ))}
-          </div>
+        <div className="flex flex-wrap gap-2 items-center justify-end">
           <FilterSelect value={periodicity} onChange={setPeriodicity} label="Periodicity" options={[
             { v: "hourly", l: "Hourly" }, { v: "daily", l: "Daily" }, { v: "weekly", l: "Weekly" }, { v: "monthly", l: "Monthly" },
           ]} compact />

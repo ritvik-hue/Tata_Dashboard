@@ -24,7 +24,7 @@ export function LineCarousel({
   onChange,
   kpiFor,
   showOutput = true,
-  showBpr = true,
+  showBpr = false,
 }: {
   plantId: string;
   value: string | undefined;
@@ -32,7 +32,7 @@ export function LineCarousel({
   kpiFor?: (line: ProdLine) => LineKpi;
   /** Hide the output / target progress bar (e.g. Safety dashboard). */
   showOutput?: boolean;
-  /** Hide the BPR Timeline button (e.g. Safety dashboard). */
+  /** Show the BPR Timeline button. Off by default — only Production opts in. */
   showBpr?: boolean;
 }) {
   const plant = plantById(plantId);
@@ -109,7 +109,7 @@ function AllLinesCard({
 }
 
 function LineCard({
-  line, kpi, selected, onClick, showOutput = true, showBpr = true,
+  line, kpi, selected, onClick, showOutput = true, showBpr = false,
 }: {
   line: ProdLine; kpi: LineKpi; selected: boolean; onClick: () => void;
   showOutput?: boolean; showBpr?: boolean;

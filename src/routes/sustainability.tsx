@@ -11,6 +11,7 @@ import {
   SUSTAINABILITY_BY_PLANT, plantById, plantTrend,
 } from "@/lib/mock-data";
 import { PlantTrendChart } from "@/components/PlantTrendChart";
+import { DateRangePicker, DEFAULT_RANGE, type DateRange } from "@/components/DateRangePicker";
 import {
   ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid,
   AreaChart, Area, ReferenceLine, LineChart, Line, Legend, PieChart, Pie,
@@ -53,7 +54,7 @@ function SustainabilityPage() {
   const navigate = useNavigate({ from: "/sustainability" });
   const plantId = s.plant && PLANTS.some((p) => p.id === s.plant) ? s.plant : undefined;
   const setPlant = (id: string | undefined) => navigate({ search: id ? { plant: id } : {} });
-  const plant = plantId ? plantById(plantId) : undefined;
+  const [range, setRange] = useState<DateRange>(DEFAULT_RANGE);
 
   if (loading) return <PageSkeleton kpis={4} rows={5} />;
 
@@ -65,11 +66,14 @@ function SustainabilityPage() {
       </div>
 
       <Tabs defaultValue="live">
-        <TabsList>
-          <TabsTrigger value="live">Live</TabsTrigger>
-          <TabsTrigger value="analysis">Analysis</TabsTrigger>
-          <TabsTrigger value="recommend">Recommendations</TabsTrigger>
-        </TabsList>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <TabsList>
+            <TabsTrigger value="live">Live</TabsTrigger>
+            <TabsTrigger value="analysis">Analysis</TabsTrigger>
+            <TabsTrigger value="recommend">Recommendations</TabsTrigger>
+          </TabsList>
+          <DateRangePicker value={range} onChange={setRange} />
+        </div>
         <TabsContent value="live" className="mt-4 space-y-4">
           {plantId ? <SinglePlantView plantId={plantId} /> : <AllPlantsView onPickPlant={setPlant} />}
         </TabsContent>
@@ -94,7 +98,7 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
         return {
           plant: p,
           ...k,
-          carbonStatus: statusFor(k.carbon, { red: (v) => v > 0.22, amber: (v) => v > 0.19 }),
+          carbonStatus: statusFor(k.carbon, { red: (v) => v > 2.2, amber: (v) => v > 1.9 }),
           waterStatus:  statusFor(k.water,  { red: (v) => v > 3.0,  amber: (v) => v > 2.5  }),
           wasteStatus:  statusFor(k.wasteDiv, { red: (v) => v < 92, amber: (v) => v < 96 }),
           renewStatus:  statusFor(k.renewable, { red: (v) => v < 30, amber: (v) => v < 40 }),
@@ -112,11 +116,11 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
   // 12-month group trend (synthesized declining curve)
   const trend = Array.from({ length: 12 }, (_, i) => {
     const month = new Date(2025, 5 + i, 1).toLocaleString("default", { month: "short" });
-    const base = 0.22 - i * 0.004;
+    const base = 2.2 - i * 0.04;
     return {
       month,
       Actual: +(base + Math.sin(i / 2) * 0.005).toFixed(3),
-      SBTi:   +(0.22 - i * 0.0042).toFixed(3),
+      SBTi:   +(2.2 - i * 0.042).toFixed(2),
     };
   });
 
@@ -179,8 +183,8 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
               yDomain={["auto", "auto"]}
               yFormat={(v) => v.toFixed(2)}
               valueFormat={(v) => `${v.toFixed(3)} tCO₂e/t`}
-              ucl={0.22}
-              lcl={0.13}
+              ucl={2.2}
+              lcl={1.3}
               height={260}
             />
           </CardContent>
@@ -388,7 +392,7 @@ function SinglePlantView({ plantId }: { plantId: string }) {
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <KpiCard label="Carbon Intensity" value={k.carbon.toFixed(2)} unit="tCO₂e/t" accent="primary" icon={<Leaf className="size-4" />}
-          hint={`target ≤0.18 · ${k.carbon <= 0.18 ? "on target" : `+${((k.carbon - 0.18) * 100).toFixed(1)}% gap`}`} />
+          hint={`target ≤1.8 · ${k.carbon <= 1.8 ? "on target" : `+${((k.carbon - 1.8) / 1.8 * 100).toFixed(1)}% gap`}`} />
         <KpiCard label={lineId ? "Line Energy" : "Energy Intensity"} value={activeEnergy.toFixed(2)} unit="kWh/kg"
           accent={activeEnergy <= 0.5 ? "running" : "warning"} icon={<Zap className="size-4" />}
           hint={`renewable ${k.renewable}%`} />
@@ -400,24 +404,29 @@ function SinglePlantView({ plantId }: { plantId: string }) {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card className="lg:col-span-2 bg-surface">
+        <Card className="lg:col-span-2 bg-surface flex flex-col">
           <CardHeader className="pb-2"><CardTitle className="text-sm">30-day Trend · Energy & Water</CardTitle></CardHeader>
-          <CardContent>
-            <div className="h-56">
+          <CardContent className="flex-1 flex flex-col min-h-0">
+            <div className="flex-1 min-h-[280px]">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={trend} margin={{ top: 6, right: 10, left: 0, bottom: 0 }}>
+                <AreaChart data={trend} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="gE" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.5} />
                       <stop offset="100%" stopColor="var(--primary)" stopOpacity={0} />
+                    </linearGradient>
+                    <linearGradient id="gW" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--status-warning)" stopOpacity={0.35} />
+                      <stop offset="100%" stopColor="var(--status-warning)" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                   <XAxis dataKey="day" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
                   <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
                   <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }} />
-                  <Area type="monotone" dataKey="Energy" stroke="var(--primary)" strokeWidth={2} fill="url(#gE)" />
-                  <Area type="monotone" dataKey="Water"  stroke="var(--status-warning)" strokeWidth={1.5} fill="transparent" />
+                  <Legend wrapperStyle={{ fontSize: 11 }} verticalAlign="bottom" height={24} iconType="circle" />
+                  <Area type="monotone" dataKey="Energy" name="Energy (kWh/kg)" stroke="var(--primary)" strokeWidth={2} fill="url(#gE)" />
+                  <Area type="monotone" dataKey="Water"  name="Water (L/L)"      stroke="var(--status-warning)" strokeWidth={1.5} fill="url(#gW)" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -577,17 +586,24 @@ const RECS = [
 function SustainabilityAnalysisTab({ plantId }: { plantId?: string }) {
   const scope = plantId ? plantById(plantId)?.name : "All Plants";
 
-  // 12-month carbon intensity multi-line per plant
+  // 12-month carbon intensity trend. If a plant is selected, show just that
+  // plant. Otherwise show every plant as a multi-line chart.
+  const plantsInScope = plantId
+    ? PLANTS.filter((p) => p.id === plantId)
+    : PLANTS;
   const trend = Array.from({ length: 12 }, (_, i) => {
     const month = new Date(2025, 5 + i, 1).toLocaleString("default", { month: "short" });
     const row: Record<string, string | number> = { month };
-    PLANTS.forEach((p) => {
+    plantsInScope.forEach((p) => {
       const base = SUSTAINABILITY_BY_PLANT[p.id].carbon;
-      row[p.name.replace(" Plant", "")] = +(base + Math.sin(i + p.id.charCodeAt(1)) * 0.01 - i * 0.003).toFixed(3);
+      row[p.name.replace(" Plant", "")] = +(base + Math.sin(i + p.id.charCodeAt(1)) * 0.05 - i * 0.02).toFixed(2);
     });
     return row;
   });
-  const lineColors = ["#00AAFF", "#F1893F", "#3CC2C0", "#40BEFF", "#9F7BE0"];
+  const PLANT_LINE_COLOR: Record<string, string> = {
+    P1: "#00AAFF", P2: "#3CC2C0", P3: "#A78BFA", P4: "#F1893F", P5: "#4ADE80",
+  };
+  const lineColors = plantsInScope.map((p) => PLANT_LINE_COLOR[p.id] ?? "var(--primary)");
 
   // Scope 1 / 2 / 3 split
   const scopeSplit = plantId
@@ -632,12 +648,19 @@ function SustainabilityAnalysisTab({ plantId }: { plantId?: string }) {
               <LineChart data={trend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="month" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
-                <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} domain={[0.10, 0.25]} />
+                <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} domain={[1.0, 2.5]} />
                 <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} />
                 <Legend wrapperStyle={{ fontSize: 10 }} />
-                <ReferenceLine y={0.15} stroke="var(--status-running)" strokeDasharray="3 3" label={{ value: "2030 target", fontSize: 9, fill: "var(--muted-foreground)" }} />
-                {PLANTS.map((p, i) => (
-                  <Line key={p.id} type="monotone" dataKey={p.name.replace(" Plant", "")} stroke={lineColors[i]} strokeWidth={1.5} dot={false} />
+                <ReferenceLine y={1.5} stroke="var(--status-running)" strokeDasharray="3 3" label={{ value: "2030 target", fontSize: 9, fill: "var(--muted-foreground)" }} />
+                {plantsInScope.map((p, i) => (
+                  <Line
+                    key={p.id}
+                    type="monotone"
+                    dataKey={p.name.replace(" Plant", "")}
+                    stroke={lineColors[i]}
+                    strokeWidth={plantsInScope.length === 1 ? 2.5 : 1.5}
+                    dot={plantsInScope.length === 1 ? { r: 3, fill: lineColors[i] } : false}
+                  />
                 ))}
               </LineChart>
             </ResponsiveContainer>

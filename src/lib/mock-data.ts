@@ -214,11 +214,11 @@ export interface SustainabilityKPI {
   renewable: number;    // % renewable share
 }
 export const SUSTAINABILITY_BY_PLANT: Record<string, SustainabilityKPI> = {
-  P1: { carbon: 0.16, energy: 0.42, water: 2.3, wasteDiv: 96.5, renewable: 42 },
-  P2: { carbon: 0.17, energy: 0.55, water: 2.7, wasteDiv: 95.2, renewable: 38 },
-  P3: { carbon: 0.18, energy: 0.48, water: 2.4, wasteDiv: 94.8, renewable: 35 },
-  P4: { carbon: 0.23, energy: 0.68, water: 3.1, wasteDiv: 89.4, renewable: 22 },
-  P5: { carbon: 0.15, energy: 0.38, water: 2.1, wasteDiv: 97.2, renewable: 48 },
+  P1: { carbon: 1.6, energy: 0.42, water: 2.3, wasteDiv: 96.5, renewable: 42 },
+  P2: { carbon: 1.7, energy: 0.55, water: 2.7, wasteDiv: 95.2, renewable: 38 },
+  P3: { carbon: 1.8, energy: 0.48, water: 2.4, wasteDiv: 94.8, renewable: 35 },
+  P4: { carbon: 2.3, energy: 0.68, water: 3.1, wasteDiv: 89.4, renewable: 22 },
+  P5: { carbon: 1.5, energy: 0.38, water: 2.1, wasteDiv: 97.2, renewable: 48 },
 };
 
 // ─── Safety per plant ──────────────────────────────────────────────────────

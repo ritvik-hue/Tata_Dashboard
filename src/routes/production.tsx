@@ -15,6 +15,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { AnalysisTab } from "@/components/ProductionAnalysis";
+import { DateRangePicker, DEFAULT_RANGE, type DateRange } from "@/components/DateRangePicker";
 import { KpiCard } from "@/components/KpiCard";
 import { cn } from "@/lib/utils";
 import {
@@ -49,6 +50,7 @@ function ProductionPage() {
   const navigate = useNavigate({ from: "/production" });
   const plantId = search.plant && PLANTS.some((p) => p.id === search.plant) ? search.plant : undefined;
   const setPlant = (id: string | undefined) => navigate({ search: id ? { plant: id } : {} });
+  const [range, setRange] = useState<DateRange>(DEFAULT_RANGE);
 
   if (loading) return <PageSkeleton kpis={6} rows={5} />;
 
@@ -60,14 +62,17 @@ function ProductionPage() {
       </div>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-        <TabsList>
-          <TabsTrigger value="live">Live Dashboard</TabsTrigger>
-          <TabsTrigger value="analysis">Analysis</TabsTrigger>
-          <TabsTrigger value="recommend">Recommendations</TabsTrigger>
-        </TabsList>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <TabsList>
+            <TabsTrigger value="live">Live Dashboard</TabsTrigger>
+            <TabsTrigger value="analysis">Analysis</TabsTrigger>
+            <TabsTrigger value="recommend">Recommendations</TabsTrigger>
+          </TabsList>
+          <DateRangePicker value={range} onChange={setRange} />
+        </div>
 
         <TabsContent value="live" className="mt-4 space-y-4"><LiveTab plantId={plantId} /></TabsContent>
-        <TabsContent value="analysis" className="mt-4 space-y-4"><AnalysisTab /></TabsContent>
+        <TabsContent value="analysis" className="mt-4 space-y-4"><AnalysisTab range={range} onRangeChange={setRange} /></TabsContent>
         <TabsContent value="recommend" className="mt-4 space-y-4"><RecommendTab plantId={plantId} /></TabsContent>
       </Tabs>
     </div>
@@ -411,7 +416,7 @@ function KpiStrip({ line, tick }: { line: ProdLine; tick: number }) {
     | { to: "/"; search: { plant?: string } }
     | { to: "/maintenance"; search: { plant?: string; line?: string } }
     | { to: "/quality"; search: { plant?: string; line?: string } }
-    | { to: "/bpr"; search: { plant?: string; line?: string } }
+    | { to: "/bpr"; search: { plant?: string; line?: string; tab?: "active" | "completed" } }
     | { to: "/planning"; search: { plant?: string } }
     | undefined;
 
@@ -428,8 +433,8 @@ function KpiStrip({ line, tick }: { line: ProdLine; tick: number }) {
     },
     {
       label: "Performance", value: pct(line.performance), sub: "Actual / Ideal rate", bar: "bg-accent",
-      drill: plantId ? { to: "/bpr", search: { plant: plantId, line: line.id } } : undefined,
-      drillHint: "Open BPR Timeline — step-by-step throughput",
+      drill: plantId ? { to: "/bpr", search: { plant: plantId, line: line.id, tab: "completed" } } : undefined,
+      drillHint: "Open BPR Timeline — completed batches with standard vs actual",
     },
     {
       label: "Quality", value: pct(line.quality), sub: "Good / Total", bar: "bg-chart-3",
