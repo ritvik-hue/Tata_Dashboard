@@ -594,7 +594,7 @@ function PillarInsight({ p }: { p: Pillar }) {
     : p.insightSeverity === "warn" ? "border-l-status-warning bg-status-warning/10 text-status-warning"
     : "border-l-status-running bg-status-running/10 text-status-running";
   return (
-    <div className={cn("border-l-2 rounded-r px-2 py-1.5 text-[10px] leading-snug", cls)}>
+    <div className={cn("border-l-2 rounded-r px-2 py-1.5 text-[10px] leading-snug mt-auto", cls)}>
       {p.insightText}
     </div>
   );

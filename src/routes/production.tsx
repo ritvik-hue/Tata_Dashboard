@@ -28,7 +28,7 @@ import {
 } from "recharts";
 import {
   Activity, AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Clock,
-  Factory, Lightbulb, TrendingUp, X, Zap, Filter, Info, Sparkles, ArrowRight, Gauge,
+  Factory, Lightbulb, TrendingUp, X, Zap, Filter, Info, Sparkles, ArrowRight, Gauge, LayoutGrid,
 } from "lucide-react";
 
 const productionSearch = z.object({ plant: z.string().optional() });
@@ -263,6 +263,8 @@ function AllPlantsLiveView() {
 /* ─── Single plant — operational view (carousel + line flow + machines) ─── */
 
 function SinglePlantLiveView({ plantId }: { plantId: string }) {
+  const navigate = useNavigate({ from: "/production" });
+  const setPlant = (id: string | undefined) => navigate({ search: id ? { plant: id } : {} });
   const plantName = plantById(plantId)?.name;
   const lines = useMemo(
     () => (plantName ? PROD_LINES.filter((l) => l.plant === plantName) : PROD_LINES),
@@ -287,6 +289,7 @@ function SinglePlantLiveView({ plantId }: { plantId: string }) {
     <div className="space-y-4">
       {/* Row 1 — Line carousel */}
       <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1">
+        <AllLinesCard plantName={plantName ?? ""} lineCount={lines.length} onClick={() => setPlant(undefined)} />
         {lines.map((l) => (
           <LineCard key={l.id} line={l} selected={l.id === line.id} onClick={() => setSelectedId(l.id)} tick={tick} />
         ))}
@@ -309,7 +312,32 @@ function SinglePlantLiveView({ plantId }: { plantId: string }) {
   );
 }
 
-function LineCard({ line, selected, onClick, tick }: { line: ProdLine; selected: boolean; onClick: () => void; tick: number }) {
+function AllLinesCard({
+  plantName, lineCount, onClick,
+}: { plantName: string; lineCount: number; onClick: () => void }) {
+  return (
+    <div
+      onClick={onClick}
+      className="min-w-[180px] text-left rounded-lg border border-border bg-card p-4 transition shrink-0 cursor-pointer hover:border-primary/50"
+      title="Whole plant view"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground truncate">{plantName}</div>
+          <div className="font-semibold leading-tight">All Lines</div>
+          <div className="text-xs text-muted-foreground mt-0.5">whole plant view</div>
+        </div>
+        <LayoutGrid className="size-4 text-muted-foreground shrink-0" />
+      </div>
+      <div className="mt-3">
+        <div className="num text-3xl font-semibold text-foreground leading-none">{lineCount}</div>
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mt-1">Lines</div>
+      </div>
+    </div>
+  );
+}
+
+function LineCard({ line, selected, onClick }: { line: ProdLine; selected: boolean; onClick: () => void; tick: number }) {
   const oeeColor = line.oee >= 0.75 ? "text-status-running" : line.oee >= 0.6 ? "text-status-warning" : "text-status-down";
   const statusMap: Record<ProdLine["status"], { label: string; cls: string }> = {
     running:    { label: "Running",     cls: "text-status-running bg-status-running/10 border-status-running/30" },
@@ -320,31 +348,43 @@ function LineCard({ line, selected, onClick, tick }: { line: ProdLine; selected:
   };
   const s = statusMap[line.status];
   const plantId = MD_LINES.find((l) => l.id === line.id)?.plantId;
+  const attain = line.outputTarget > 0 ? Math.min(1, line.outputNow / line.outputTarget) : 0;
+  const attainPct = Math.round(attain * 100);
+  const barTone =
+    attain >= 0.85 ? "bg-status-running"
+    : attain >= 0.6 ? "bg-status-warning"
+    : "bg-status-down";
 
   return (
     <div
       onClick={onClick}
       className={cn(
-        "min-w-[260px] text-left rounded-lg border bg-card p-4 transition shrink-0 cursor-pointer relative",
+        "min-w-[200px] text-left rounded-lg border bg-card p-4 transition shrink-0 cursor-pointer relative",
         selected ? "border-primary ring-2 ring-primary/30 glow-primary" : "border-border hover:border-primary/50",
       )}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{line.plant}</div>
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground truncate">{line.plant}</div>
           <div className="font-semibold leading-tight truncate">{line.name}</div>
           <div className="text-xs text-muted-foreground mt-0.5 truncate">{line.product}</div>
         </div>
-        <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider", s.cls)}>
+        <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider shrink-0", s.cls)}>
           <span className="size-1.5 rounded-full bg-current" />{s.label}
         </span>
       </div>
-      <div className="mt-3 flex items-end justify-between">
-        <div>
-          <div className={cn("num text-3xl font-semibold", oeeColor)}>{pct(line.oee)}</div>
-          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">OEE</div>
+      <div className="mt-3">
+        <div className={cn("num text-3xl font-semibold leading-none", oeeColor)}>{pct(line.oee)}</div>
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mt-1">OEE</div>
+      </div>
+      <div className="mt-3">
+        <div className="flex items-baseline justify-between text-[10px] text-muted-foreground">
+          <span className="uppercase tracking-wider">Output</span>
+          <span className="num tabular-nums">{line.outputNow.toLocaleString()} / {line.outputTarget.toLocaleString()}</span>
         </div>
-        <Sparkline data={line.spark} className="w-24 h-10" tick={tick} />
+        <div className="mt-1 h-1.5 rounded-full bg-muted/40 overflow-hidden">
+          <div className={cn("h-full rounded-full transition-all", barTone)} style={{ width: `${attainPct}%` }} />
+        </div>
       </div>
       {plantId && (
         <Link
@@ -352,9 +392,9 @@ function LineCard({ line, selected, onClick, tick }: { line: ProdLine; selected:
           search={{ plant: plantId, line: line.id }}
           onClick={(e) => e.stopPropagation()}
           title={`Open BPR Timeline · ${line.name}`}
-          className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md border border-border bg-card/80 backdrop-blur px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground hover:border-primary/50 transition"
+          className="mt-3 inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[10px] font-medium text-muted-foreground hover:text-foreground hover:border-primary/50 transition"
         >
-          BPR <ArrowRight className="size-3" />
+          BPR Timeline <ArrowRight className="size-3" />
         </Link>
       )}
     </div>

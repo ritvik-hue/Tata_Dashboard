@@ -15,10 +15,12 @@ interface KpiCardProps {
   to?: string;
   search?: Record<string, string | undefined>;
   drillHint?: string;
+  /** Optional click handler. When set (and `to` is not), the card becomes a clickable button. */
+  onClick?: () => void;
 }
 
 export function KpiCard({
-  label, value, unit, hint, accent, icon, to, search, drillHint,
+  label, value, unit, hint, accent, icon, to, search, drillHint, onClick,
 }: KpiCardProps) {
   const accentCls = {
     primary: "text-primary",
@@ -27,10 +29,11 @@ export function KpiCard({
     running: "text-status-running",
   }[accent ?? "primary"];
 
+  const interactive = !!to || !!onClick;
   const body = (
     <Card className={cn(
       "bg-surface border-border relative",
-      to && "hover:border-primary/60 hover:bg-surface/80 transition cursor-pointer",
+      interactive && "hover:border-primary/60 hover:bg-surface/80 transition cursor-pointer",
     )}>
       <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
         <CardTitle className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground font-medium">{label}</CardTitle>
@@ -43,7 +46,7 @@ export function KpiCard({
         </div>
         {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
       </CardContent>
-      {to && (
+      {interactive && (
         <span className="absolute top-2 right-2 text-muted-foreground/60">
           <ArrowUpRight className="size-3" />
         </span>
@@ -51,10 +54,19 @@ export function KpiCard({
     </Card>
   );
 
-  if (!to) return body;
-  return (
-    <Link to={to as ToOptions["to"]} search={search} title={drillHint} className="block">
-      {body}
-    </Link>
-  );
+  if (to) {
+    return (
+      <Link to={to as ToOptions["to"]} search={search} title={drillHint} className="block">
+        {body}
+      </Link>
+    );
+  }
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} title={drillHint} className="block w-full text-left">
+        {body}
+      </button>
+    );
+  }
+  return body;
 }

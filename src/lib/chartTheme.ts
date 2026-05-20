@@ -3,33 +3,38 @@ import Highcharts from "highcharts";
 let applied = false;
 
 export function applyChartTheme() {
+  // Only meaningful on the client — SSR has no CSS vars so colours would fall
+  // back to the light defaults and the `applied` latch would freeze them.
+  if (typeof window === "undefined") return;
   if (applied) return;
   applied = true;
 
   const css = (name: string, fallback: string) => {
-    if (typeof window === "undefined") return fallback;
     const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     return v || fallback;
   };
 
-  const fg = css("--foreground", "#0f172a");
-  const muted = css("--muted-foreground", "#64748b");
-  const border = css("--border", "#e2e8f0");
-  const popover = css("--popover", "#ffffff");
+  // Dark-theme fallbacks (the app forces dark mode).
+  const fg = css("--foreground", "#e6e8ec");
+  const muted = css("--muted-foreground", "#9aa3b2");
+  const border = css("--border", "#1f2937");
+  const popover = css("--popover", "#0b1220");
 
   Highcharts.setOptions({
-    colors: ["#0d9488", "#0ea5e9", "#8b5cf6", "#f59e0b", "#ef4444", "#10b981", "#6366f1"],
+    colors: ["#3CC2C0", "#00AAFF", "#A78BFA", "#F1893F", "#EF4444", "#10B981", "#6366F1"],
     chart: {
       backgroundColor: "transparent",
-      style: { fontFamily: "Inter, system-ui, sans-serif" },
+      style: { fontFamily: "Inter, system-ui, sans-serif", color: fg },
       spacing: [12, 12, 12, 12],
     },
     title: { style: { fontSize: "13px", fontWeight: "600", color: fg } },
+    subtitle: { style: { color: muted } },
     xAxis: {
       gridLineWidth: 0,
       lineColor: border,
       tickColor: border,
       labels: { style: { color: muted, fontSize: "11px" } },
+      title: { style: { color: muted, fontSize: "11px" } },
     },
     yAxis: {
       gridLineColor: border,
@@ -39,20 +44,28 @@ export function applyChartTheme() {
     },
     legend: {
       itemStyle: { color: fg, fontWeight: "400", fontSize: "11px" },
-      itemHoverStyle: { color: "#14b8a6" },
+      itemHoverStyle: { color: "#3CC2C0" },
     },
     tooltip: {
       backgroundColor: popover,
       borderRadius: 8,
       borderWidth: 1,
       borderColor: border,
-      shadow: true,
+      shadow: false,
       style: { color: fg, fontSize: "11px" },
+      // Highcharts injects inline `color` on the header/category text — force light.
+      headerFormat: `<span style="color:${fg};font-weight:600">{point.key}</span><br/>`,
     },
     plotOptions: {
-      series: { animation: { duration: 600 } },
+      series: {
+        animation: { duration: 600 },
+        dataLabels: { style: { color: fg, textOutline: "none", fontWeight: "500" } },
+      },
       column: { borderRadius: 4, borderWidth: 0 },
-      pie: { borderColor: popover, borderWidth: 1 },
+      bar:    { borderRadius: 4, borderWidth: 0 },
+      pie:    { borderColor: popover, borderWidth: 1 },
+      line:   { marker: { lineColor: popover } },
+      spline: { marker: { lineColor: popover } },
     },
     credits: { enabled: false },
   } as Highcharts.Options);

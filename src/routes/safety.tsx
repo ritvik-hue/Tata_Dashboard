@@ -11,15 +11,17 @@ import {
 import { PlantTrendChart } from "@/components/PlantTrendChart";
 import {
   ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid,
-  AreaChart, Area, ReferenceLine, LineChart, Line, Legend,
+  AreaChart, Area, ReferenceLine, LineChart, Line, Legend, ComposedChart,
 } from "recharts";
 import {
-  Shield, ShieldCheck, AlertTriangle, ClipboardCheck, FileWarning, Flame,
+  Shield, ShieldCheck, AlertTriangle, Flame,
   Wind, HardHat, Activity,
 } from "lucide-react";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { PlantSelector } from "@/components/PlantSelector";
 import { LineCarousel } from "@/components/LineCarousel";
+import { SafetyIncidentsModal, type IncidentCategory } from "@/components/SafetyIncidentsModal";
+import { ParetoChart } from "@/components/ParetoChart";
 import { cn } from "@/lib/utils";
 
 const search = z.object({ plant: z.string().optional(), line: z.string().optional() });
@@ -86,6 +88,8 @@ function SafetyPage() {
 /* ───────────────────────── All Plants view ─────────────────────────────── */
 
 function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
+  const [modal, setModal] = useState<{ category: IncidentCategory; count: number } | null>(null);
+  const openModal = (category: IncidentCategory, count: number) => setModal({ category, count });
   const rows = useMemo(() => PLANTS.map((p) => {
     const k = SAFETY_BY_PLANT[p.id];
     return {
@@ -123,22 +127,28 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
 
   return (
     <>
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <KpiCard label="Violations · 30d" value={totalViolations.toString()}
           accent={totalViolations <= 15 ? "running" : totalViolations <= 30 ? "warning" : "down"}
-          icon={<Shield className="size-4" />} hint="PPE · permit · SOP breaches" />
+          icon={<Shield className="size-4" />} hint="PPE · permit · SOP breaches"
+          onClick={() => openModal("violations", totalViolations)} drillHint={`View ${totalViolations} violations`} />
         <KpiCard label="Incidents · 30d" value={rows.reduce((s, r) => s + r.incidents30d, 0).toString()}
           accent={rows.reduce((s, r) => s + r.incidents30d, 0) <= 5 ? "running" : rows.reduce((s, r) => s + r.incidents30d, 0) <= 15 ? "warning" : "down"}
-          icon={<ShieldCheck className="size-4" />} hint="first-aid + recordable cases" />
+          icon={<ShieldCheck className="size-4" />} hint="first-aid + recordable cases"
+          onClick={() => openModal("incidents", rows.reduce((s, r) => s + r.incidents30d, 0))} drillHint="View incident records" />
         <KpiCard label="Near-miss · 30d" value={totalNear.toString()} accent="running" icon={<AlertTriangle className="size-4" />}
-          hint="target ≥30/plant · higher = better" />
+          hint="target ≥30/plant · higher = better"
+          onClick={() => openModal("nearMiss", totalNear)} drillHint={`View ${totalNear} near-miss reports`} />
         <KpiCard label="PPE Compliance" value={`${avgPPE}%`} accent={avgPPE >= 95 ? "running" : "warning"}
-          icon={<HardHat className="size-4" />} hint="target ≥95%" />
-        <KpiCard label="Open CAPA" value={totalCAPA.toString()} unit={`${overdueCAPA} overdue`}
-          accent={overdueCAPA === 0 ? "running" : "down"} icon={<ClipboardCheck className="size-4" />} />
-        <KpiCard label="Active Permits" value={totalPermits.toString()} unit={`${expiredPermits} expired`}
-          accent={expiredPermits === 0 ? "primary" : "down"} icon={<FileWarning className="size-4" />} />
+          icon={<HardHat className="size-4" />} hint="target ≥95%"
+          onClick={() => openModal("ppe", 100 - avgPPE)} drillHint={`View ${100 - avgPPE} non-compliance records`} />
       </div>
+      <SafetyIncidentsModal
+        category={modal?.category ?? null}
+        count={modal?.count ?? 0}
+        open={modal !== null}
+        onOpenChange={(o) => { if (!o) setModal(null); }}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card className="lg:col-span-2 bg-surface">
@@ -240,6 +250,8 @@ function SinglePlantView({ plantId }: { plantId: string }) {
     s.line && LINES.some((l) => l.id === s.line && l.plantId === plantId) ? s.line : undefined,
   );
   const line = lineId ? lineById(lineId) : undefined;
+  const [modal, setModal] = useState<{ category: IncidentCategory; count: number } | null>(null);
+  const openModal = (category: IncidentCategory, count: number) => setModal({ category, count });
 
   // Derived per-line numbers — deterministic narrowing of plant-level KPIs.
   const lineCount = LINES.filter((l) => l.plantId === plantId).length || 1;
@@ -261,14 +273,16 @@ function SinglePlantView({ plantId }: { plantId: string }) {
         onChange={setLineId}
         showOutput={false}
         kpiFor={(l) => {
-          // Synthesize per-line PPE compliance around the plant baseline
+          // Distribute plant incidents across lines deterministically — the per-line
+          // counts sum (approximately) to the plant's incidents30d.
           const seed = l.id.charCodeAt(l.id.length - 1);
-          const delta = ((seed % 9) - 4); // -4..+4
-          const ppe = Math.max(78, Math.min(100, k.ppe + delta));
+          const base = Math.floor(k.incidents30d / lineCount);
+          const remainder = k.incidents30d - base * lineCount;
+          const incidents = Math.max(0, base + (seed % (lineCount + 1) < remainder ? 1 : 0));
           return {
-            label: "PPE",
-            value: `${ppe}%`,
-            tone: ppe >= 95 ? "green" : ppe >= 90 ? "amber" : "red",
+            label: "Incidents · 30d",
+            value: incidents.toString(),
+            tone: incidents === 0 ? "green" : incidents <= 2 ? "amber" : "red",
           };
         }}
       />
@@ -279,22 +293,28 @@ function SinglePlantView({ plantId }: { plantId: string }) {
         </div>
       )}
 
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <KpiCard label="Violations · 30d" value={k.violations30d.toString()}
           accent={k.violations30d <= 5 ? "running" : k.violations30d <= 15 ? "warning" : "down"}
-          icon={<Shield className="size-4" />} hint="PPE · permit · SOP breaches" />
+          icon={<Shield className="size-4" />} hint="PPE · permit · SOP breaches"
+          onClick={() => openModal("violations", k.violations30d)} drillHint={`View ${k.violations30d} violations`} />
         <KpiCard label="Incidents · 30d" value={k.incidents30d.toString()}
           accent={k.incidents30d <= 2 ? "running" : k.incidents30d <= 5 ? "warning" : "down"}
-          icon={<ShieldCheck className="size-4" />} hint={`LTIFR ${k.ltifr.toFixed(2)} · target <1.0`} />
+          icon={<ShieldCheck className="size-4" />} hint={`LTIFR ${k.ltifr.toFixed(2)} · target <1.0`}
+          onClick={() => openModal("incidents", k.incidents30d)} drillHint={`View ${k.incidents30d} incidents`} />
         <KpiCard label={lineId ? "Near-miss · Line" : "Near-miss · 30d"} value={lineSplit.nearMiss.toString()} accent="running"
-          icon={<AlertTriangle className="size-4" />} hint="target ≥30/month" />
+          icon={<AlertTriangle className="size-4" />} hint="target ≥30/month"
+          onClick={() => openModal("nearMiss", lineSplit.nearMiss)} drillHint={`View ${lineSplit.nearMiss} near-miss reports`} />
         <KpiCard label="PPE Compliance" value={`${k.ppe}%`}
-          accent={k.ppe >= 95 ? "running" : "warning"} icon={<HardHat className="size-4" />} hint="target ≥95%" />
-        <KpiCard label="Open CAPA" value={lineSplit.openCAPA.toString()} unit={`${lineSplit.overdueCAPA} overdue`}
-          accent={lineSplit.overdueCAPA === 0 ? "running" : "down"} icon={<ClipboardCheck className="size-4" />} />
-        <KpiCard label="Active Permits" value={lineSplit.activePermits.toString()} unit={k.expiredPermits ? `${k.expiredPermits} expired` : "all valid"}
-          accent={k.expiredPermits === 0 ? "primary" : "down"} icon={<FileWarning className="size-4" />} />
+          accent={k.ppe >= 95 ? "running" : "warning"} icon={<HardHat className="size-4" />} hint="target ≥95%"
+          onClick={() => openModal("ppe", 100 - k.ppe)} drillHint={`View ${100 - k.ppe} non-compliance records`} />
       </div>
+      <SafetyIncidentsModal
+        category={modal?.category ?? null}
+        count={modal?.count ?? 0}
+        open={modal !== null}
+        onOpenChange={(o) => { if (!o) setModal(null); }}
+      />
 
       <LiveSignalsRow plantId={plantId} />
 
@@ -507,15 +527,15 @@ function SafetyAnalysisTab({ plantId }: { plantId?: string }) {
   });
   const lineColors = ["#00AAFF", "#F1893F", "#3CC2C0", "#40BEFF", "#9F7BE0"];
 
-  // Incident category Pareto
+  // Incident category Pareto (ParetoChart handles sort + cumulative line)
   const incidents = [
-    { cat: "Manual handling",  count: 14 },
-    { cat: "Slips/trips",      count: 11 },
-    { cat: "Chemical splash",  count: 7  },
-    { cat: "Machine pinch",    count: 6  },
-    { cat: "Heat / steam",     count: 4  },
-    { cat: "Other",            count: 3  },
-  ].sort((a, b) => b.count - a.count);
+    { label: "Manual handling", value: 14 },
+    { label: "Slips/trips",     value: 11 },
+    { label: "Chemical splash", value: 7  },
+    { label: "Machine pinch",   value: 6  },
+    { label: "Heat / steam",    value: 4  },
+    { label: "Other",           value: 3  },
+  ];
 
   // Time-of-day heatmap data (shift × day)
   const tod = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -550,17 +570,12 @@ function SafetyAnalysisTab({ plantId }: { plantId?: string }) {
         <Card className="bg-surface">
           <CardHeader className="pb-2"><CardTitle className="text-sm">Incident Pareto · 30d</CardTitle></CardHeader>
           <CardContent>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={incidents} margin={{ top: 10, right: 12, left: 0, bottom: 50 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="cat" interval={0} angle={-30} textAnchor="end" height={50} tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
-                  <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
-                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} />
-                  <Bar dataKey="count" fill="var(--chart-fill-amber)" radius={[3, 3, 0, 0]} barSize={28} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <ParetoChart
+              data={incidents}
+              valueAxisLabel="Count"
+              valueFormat={(v) => `${v}`}
+              height={280}
+            />
           </CardContent>
         </Card>
       </div>

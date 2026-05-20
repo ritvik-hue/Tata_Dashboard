@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { KpiCard } from "@/components/KpiCard";
 import {
   PLANTS, LINES,
@@ -297,6 +298,15 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
   );
 }
 
+function Meta({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <div className="text-[9px] uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="font-medium leading-tight mt-0.5 truncate">{value}</div>
+    </div>
+  );
+}
+
 function DisclosureRow({ icon, label, value, sub, status }: { icon: React.ReactNode; label: string; value: string; sub: string; status: "green" | "amber" | "red" }) {
   const cls = status === "red" ? "text-status-down" : status === "amber" ? "text-status-warning" : "text-status-running";
   return (
@@ -417,21 +427,80 @@ function SinglePlantView({ plantId }: { plantId: string }) {
         <Card className="bg-surface">
           <CardHeader className="pb-2"><CardTitle className="text-sm">Sub-meter Status</CardTitle></CardHeader>
           <CardContent>
-            <div className="grid grid-cols-4 gap-1.5">
-              {Array.from({ length: 24 }).map((_, i) => {
+            {(() => {
+              const meters = Array.from({ length: 24 }, (_, i) => {
+                const seed = i * 31 + plantId.charCodeAt(1);
                 const ok = (i * 7 + plantId.charCodeAt(1)) % 11 !== 0;
-                return (
-                  <div key={i} className="aspect-square rounded grid place-items-center text-[9px] font-medium"
-                    style={{ background: ok ? "var(--status-running)" : "var(--status-down)", color: "white" }}
-                    title={`Meter SM-${String(i + 1).padStart(2, "0")} · ${ok ? "online" : "fault"}`}>
-                    {i + 1}
+                const isWater = i % 4 === 3;
+                const reading = isWater
+                  ? +((seed % 90) / 10 + 1).toFixed(1)
+                  : Math.round((seed % 320) + 80);
+                const minsSinceSync = ok ? (seed % 14) + 1 : 90 + (seed % 200);
+                return {
+                  id: `SM-${String(i + 1).padStart(2, "0")}`,
+                  num: i + 1,
+                  type: isWater ? ("Water" as const) : ("Energy" as const),
+                  ok,
+                  reading,
+                  unit: isWater ? "kL" : "kWh",
+                  area: ["Utility · HVAC", "Compressed air", "Boiler / steam", "Production line", "Lighting · misc", "CIP loop"][i % 6],
+                  minsSinceSync,
+                };
+              });
+              const online = meters.filter((m) => m.ok).length;
+              return (
+                <>
+                  <div className="grid grid-cols-6 gap-1">
+                    {meters.map((m) => (
+                      <Popover key={m.id}>
+                        <PopoverTrigger asChild>
+                          <button
+                            type="button"
+                            className="aspect-square rounded grid place-items-center text-[9px] font-medium cursor-pointer hover:ring-2 hover:ring-primary/40 transition"
+                            style={{ background: m.ok ? "var(--status-running)" : "var(--status-down)", color: "white" }}
+                            aria-label={`Meter ${m.id}`}
+                          >
+                            {m.num}
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent align="center" className="w-60 p-3 text-xs space-y-2">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <div className="text-[10px] mono text-muted-foreground">{m.id}</div>
+                              <div className="font-semibold leading-tight">{m.area}</div>
+                            </div>
+                            <span className={cn(
+                              "inline-flex items-center gap-1 rounded-full border px-1.5 py-0 text-[9px] uppercase tracking-wider",
+                              m.ok
+                                ? "bg-status-running/15 text-status-running border-status-running/40"
+                                : "bg-status-down/15 text-status-down border-status-down/40",
+                            )}>
+                              <span className="size-1.5 rounded-full bg-current" />
+                              {m.ok ? "Online" : "Fault"}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-border">
+                            <Meta label="Type" value={m.type} />
+                            <Meta label="Reading" value={`${m.reading} ${m.unit}`} />
+                            <Meta label="Last sync" value={m.ok ? `${m.minsSinceSync} min ago` : `${Math.floor(m.minsSinceSync / 60)} hr ago`} />
+                            <Meta label="Channel" value={`CH-${(m.num * 3) % 12 + 1}`} />
+                          </div>
+                          {!m.ok && (
+                            <div className="text-[10px] text-status-down border-l-2 border-status-down/60 pl-2 mt-1">
+                              No reading received in the last hour — heartbeat check.
+                            </div>
+                          )}
+                        </PopoverContent>
+                      </Popover>
+                    ))}
                   </div>
-                );
-              })}
-            </div>
-            <div className="text-[11px] text-muted-foreground mt-2">
-              22 / 24 online · 91.7% data completeness
-            </div>
+                  <div className="text-[11px] text-muted-foreground mt-3 flex items-center justify-between">
+                    <span>{online} / {meters.length} online</span>
+                    <span>{((online / meters.length) * 100).toFixed(1)}% data completeness</span>
+                  </div>
+                </>
+              );
+            })()}
           </CardContent>
         </Card>
       </div>

@@ -203,6 +203,20 @@
   }
   button, [role="button"], a, label, summary { cursor: pointer; }
   button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
+
+  /* Recharts injects inline `color: <series-color>` on its tooltip rows, which
+     reads as dark text against our dark popover. Force every Recharts tooltip
+     row, label and list item to use the popover foreground colour so it's
+     always legible. */
+  .recharts-default-tooltip,
+  .recharts-tooltip-wrapper,
+  .recharts-tooltip-wrapper * {
+    color: var(--popover-foreground, var(--foreground)) !important;
+  }
+  /* But keep the small swatch on each tooltip row — that bullet should stay
+     in the series colour as a legend hint. */
+  .recharts-tooltip-item-list .recharts-tooltip-item-name::before,
+  .recharts-tooltip-item-list svg { color: inherit !important; }
 }
 
 @layer utilities {

@@ -8,9 +8,10 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip as ReTooltip, CartesianGrid,
-} from "recharts";
+import { ParetoChart } from "@/components/ParetoChart";
+import HighchartsReact from "highcharts-react-official";
+import Highcharts from "highcharts";
+import { applyChartTheme } from "@/lib/chartTheme";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -389,13 +390,10 @@ function RejectionAnalysis({
     const inScope = REJECTION_EVENTS.filter((e) => machineIds.has(e.machineId));
     const totalQty = inScope.reduce((s, e) => s + e.qty, 0);
 
-    // Pareto by reason
+    // Pareto by reason (raw rows — ParetoChart handles sort, top-N, cumulative)
     const byReason: Record<string, number> = {};
     inScope.forEach((e) => { byReason[e.reason] = (byReason[e.reason] ?? 0) + e.qty; });
-    const pareto = Object.entries(byReason)
-      .map(([reason, qty]) => ({ reason, qty, pct: totalQty > 0 ? (qty / totalQty) * 100 : 0 }))
-      .sort((a, b) => b.qty - a.qty)
-      .slice(0, 8);
+    const pareto = Object.entries(byReason).map(([label, value]) => ({ label, value }));
 
     // Category split (scrap vs rework)
     const scrap = inScope.filter((e) => e.category === "scrap").reduce((s, e) => s + e.qty, 0);
@@ -403,6 +401,31 @@ function RejectionAnalysis({
 
     return { totalQty, totalEvents: inScope.length, pareto, scrap, rework };
   }, [plant, line, machine]);
+
+  useEffect(() => { applyChartTheme(); }, []);
+  const pieOptions: Highcharts.Options = useMemo(() => ({
+    chart: { type: "pie", height: 220, backgroundColor: "transparent", spacing: [4, 4, 4, 4] },
+    title: { text: undefined },
+    credits: { enabled: false },
+    legend: { enabled: false },
+    tooltip: { pointFormat: "<b>{point.y}</b> units · {point.percentage:.1f}%" },
+    plotOptions: {
+      pie: {
+        innerSize: "65%",
+        borderWidth: 0,
+        dataLabels: { enabled: false },
+        states: { hover: { brightness: 0.12 } },
+      },
+    },
+    series: [{
+      type: "pie",
+      name: "Rejected",
+      data: [
+        { name: "Scrap",  y: data.scrap,  color: "#ef4444" },
+        { name: "Rework", y: data.rework, color: "#F1893F" },
+      ],
+    }],
+  }), [data.scrap, data.rework]);
 
   if (data.totalEvents === 0) return null;
 
@@ -418,44 +441,45 @@ function RejectionAnalysis({
           </div>
         </CardHeader>
         <CardContent>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data.pareto} margin={{ top: 10, right: 12, left: 0, bottom: 56 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                <XAxis
-                  dataKey="reason"
-                  interval={0}
-                  angle={-30}
-                  textAnchor="end"
-                  height={56}
-                  tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
-                />
-                <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                <ReTooltip
-                  contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
-                  formatter={(v: number, _name: string, props: { payload?: { pct?: number } }) => [
-                    `${v} units · ${props?.payload?.pct?.toFixed(1) ?? 0}%`, "Rejected",
-                  ]}
-                />
-                <Bar dataKey="qty" fill="var(--status-down)" radius={[3, 3, 0, 0]} barSize={28} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <ParetoChart
+            data={data.pareto}
+            valueAxisLabel="Rejected units"
+            valueFormat={(v) => `${v} units`}
+            barColor="#ef4444"
+            height={300}
+          />
         </CardContent>
       </Card>
 
       <Card className="bg-surface">
         <CardHeader className="pb-2"><CardTitle className="text-sm">Category split</CardTitle></CardHeader>
-        <CardContent className="space-y-3 pt-2">
-          <SplitRow label="Scrap" value={data.scrap} total={data.totalQty} tone="down" />
-          <SplitRow label="Rework" value={data.rework} total={data.totalQty} tone="warning" />
-          <div className="pt-2 border-t border-border text-[11px] text-muted-foreground">
-            Top reason:{" "}
-            <span className="text-foreground font-medium">{data.pareto[0]?.reason ?? "—"}</span>
-            {data.pareto[0] && (
-              <span className="ml-1">({data.pareto[0].pct.toFixed(1)}%)</span>
-            )}
+        <CardContent className="pt-2 space-y-4">
+          {/* Donut filling the space, with the total in the centre */}
+          <div className="relative">
+            <HighchartsReact highcharts={Highcharts} options={pieOptions} />
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <div className="num text-2xl font-semibold leading-none">{data.totalQty.toLocaleString()}</div>
+              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mt-1">Rejected units</div>
+            </div>
           </div>
+
+          <div className="space-y-3">
+            <SplitRow label="Scrap"  value={data.scrap}  total={data.totalQty} tone="down" />
+            <SplitRow label="Rework" value={data.rework} total={data.totalQty} tone="warning" />
+          </div>
+
+          {(() => {
+            const top = [...data.pareto].sort((a, b) => b.value - a.value)[0];
+            if (!top) return null;
+            const pct = data.totalQty > 0 ? (top.value / data.totalQty) * 100 : 0;
+            return (
+              <div className="pt-2 border-t border-border text-[11px] text-muted-foreground">
+                Top reason:{" "}
+                <span className="text-foreground font-medium">{top.label}</span>
+                <span className="ml-1">({pct.toFixed(1)}%)</span>
+              </div>
+            );
+          })()}
         </CardContent>
       </Card>
     </div>

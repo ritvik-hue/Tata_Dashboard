@@ -10,6 +10,7 @@ import { ChevronRight, AlertTriangle, Gauge, Activity, Calendar, Timer, Wrench }
 import { PLANTS, LINES, MACHINES, lineById, plantById, plantTrend, DOWNTIME_EVENTS } from "@/lib/mock-data";
 import { PlantTrendChart } from "@/components/PlantTrendChart";
 import { PlantRanking } from "@/components/PlantRanking";
+import { ParetoChart } from "@/components/ParetoChart";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { PlantSelector } from "@/components/PlantSelector";
 import { LineCarousel } from "@/components/LineCarousel";
@@ -18,6 +19,7 @@ import Highcharts from "highcharts";
 import { applyChartTheme } from "@/lib/chartTheme";
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ReferenceLine,
+  ComposedChart, Line,
 } from "recharts";
 import { cn } from "@/lib/utils";
 
@@ -158,7 +160,8 @@ function MaintenancePage() {
     return map;
   }, [fullTree]);
 
-  // Downtime Pareto — group DOWNTIME_EVENTS by reason within the current scope
+  // Downtime Pareto — group DOWNTIME_EVENTS by reason within the current scope.
+  // Returns raw label/value rows; ParetoChart handles sort + cumulative line.
   const downtimePareto = useMemo(() => {
     const inScope = (mid: string) => {
       const m = MACHINES.find((mm) => mm.id === mid);
@@ -172,9 +175,7 @@ function MaintenancePage() {
       const k = d.reason ?? d.category ?? "Unassigned";
       buckets[k] = (buckets[k] ?? 0) + d.duration;
     });
-    return Object.entries(buckets)
-      .map(([reason, minutes]) => ({ reason, minutes }))
-      .sort((a, b) => b.minutes - a.minutes);
+    return Object.entries(buckets).map(([label, value]) => ({ label, value }));
   }, [plantId, lineId]);
 
   if (loading) return <PageSkeleton kpis={4} rows={6} />;
@@ -248,25 +249,17 @@ function MaintenancePage() {
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-sm">Downtime Pareto · by reason</CardTitle>
                   <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                    {downtimePareto.reduce((s, r) => s + r.minutes, 0)} min total
+                    {downtimePareto.reduce((s, r) => s + (Number(r.value) || 0), 0)} min total
                   </span>
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={downtimePareto} margin={{ top: 10, right: 12, left: 0, bottom: 60 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                      <XAxis dataKey="reason" interval={0} angle={-30} textAnchor="end" height={60} tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
-                      <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                      <Tooltip
-                        contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
-                        formatter={(v: number) => `${v} min`}
-                      />
-                      <Bar dataKey="minutes" fill="var(--chart-fill-amber)" radius={[3, 3, 0, 0]} barSize={28} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
+                <ParetoChart
+                  data={downtimePareto}
+                  valueAxisLabel="Downtime (min)"
+                  valueFormat={(v) => `${v} min`}
+                  height={280}
+                />
               </CardContent>
             </Card>
           )}
@@ -730,11 +723,11 @@ void lineById; void AlertTriangle; void Wrench;
 function MaintenanceAnalysisTab({ plantId, tree }: { plantId?: string; tree: Row[] }) {
   const scope = plantId ? plantById(plantId)?.name : "All Plants";
 
-  // Top 10 downtime contributors (flatten tree down to machines if drilled into plant, else lines)
+  // Top 10 downtime contributors — feed raw rows; ParetoChart handles topN + cumulative line.
   const offenders = (plantId
-    ? tree.flatMap((line) => line.children.map((m) => ({ name: `${line.name} · ${m.name}`, downtimeMin: m.kpi.downtimeMin })))
-    : tree.flatMap((p) => p.children.map((l) => ({ name: `${p.name.replace(" Plant", "")} · ${l.name}`, downtimeMin: l.kpi.downtimeMin })))
-  ).sort((a, b) => b.downtimeMin - a.downtimeMin).slice(0, 10);
+    ? tree.flatMap((line) => line.children.map((m) => ({ label: `${line.name} · ${m.name}`, value: m.kpi.downtimeMin })))
+    : tree.flatMap((p) => p.children.map((l) => ({ label: `${p.name.replace(" Plant", "")} · ${l.name}`, value: l.kpi.downtimeMin })))
+  );
 
   // 30-day events trend (total open + closed events per day, synthesized)
   const eventTrend = Array.from({ length: 30 }, (_, i) => ({
@@ -757,17 +750,12 @@ function MaintenanceAnalysisTab({ plantId, tree }: { plantId?: string; tree: Row
         <Card className="bg-surface">
           <CardHeader className="pb-2"><CardTitle className="text-sm">Top 10 Downtime Contributors · {scope}</CardTitle></CardHeader>
           <CardContent>
-            <div className="h-80">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={offenders} margin={{ top: 10, right: 12, left: 0, bottom: 80 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="name" interval={0} angle={-40} textAnchor="end" height={80} tick={{ fontSize: 9, fill: "var(--muted-foreground)" }} />
-                  <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
-                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} formatter={(v: number) => `${v.toLocaleString()} min`} />
-                  <Bar dataKey="downtimeMin" fill="var(--chart-fill-amber)" radius={[3, 3, 0, 0]} barSize={24} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <ParetoChart
+              data={offenders}
+              valueAxisLabel="Downtime (min)"
+              valueFormat={(v) => `${v.toLocaleString()} min`}
+              height={360}
+            />
           </CardContent>
         </Card>
 

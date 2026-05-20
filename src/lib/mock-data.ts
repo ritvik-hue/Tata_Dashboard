@@ -277,7 +277,193 @@ export const COST_BY_PLANT: Record<string, CostKPI> = {
   P5: { budgetVar: -1.2, materialVar: -1.8, energyVar: -0.5, laborVar: -0.4, otHours:  64 },
 };
 
-export const DOWNTIME_EVENTS: DowntimeEvent[] = [
+/* ─── Reason catalogues (must be declared before the event generators) ───── */
+
+export const DOWNTIME_REASONS = [
+  { code: "MECH-01", label: "Mechanical breakdown",            category: "mechanical" as const },
+  { code: "MECH-02", label: "Bearing / seal failure",          category: "mechanical" as const },
+  { code: "MECH-03", label: "Belt / chain failure",            category: "mechanical" as const },
+  { code: "MECH-04", label: "Pump failure",                    category: "mechanical" as const },
+  { code: "ELEC-01", label: "Electrical fault / trip",         category: "electrical" as const },
+  { code: "ELEC-02", label: "Sensor failure",                  category: "electrical" as const },
+  { code: "ELEC-03", label: "VFD / drive trip",                category: "electrical" as const },
+  { code: "ELEC-04", label: "Control loop reset",              category: "electrical" as const },
+  { code: "PROC-01", label: "Process parameter drift",         category: "process" as const },
+  { code: "PROC-02", label: "CIP / cleaning in progress",      category: "process" as const },
+  { code: "PROC-03", label: "Temperature out of band",         category: "process" as const },
+  { code: "PROC-04", label: "Pressure out of band",            category: "process" as const },
+  { code: "CHG-01",  label: "SKU changeover",                  category: "changeover" as const },
+  { code: "CHG-02",  label: "Format change",                   category: "changeover" as const },
+  { code: "CHG-03",  label: "Mould / die change",              category: "changeover" as const },
+  { code: "MAT-01",  label: "No material",                     category: "no-material" as const },
+  { code: "MAT-02",  label: "Upstream starvation",             category: "no-material" as const },
+  { code: "MAT-03",  label: "Film / pouch starvation",         category: "no-material" as const },
+];
+
+export const REJECTION_REASONS = [
+  // generic / cross-product
+  "Underweight", "Overweight", "Foreign body", "Mis-label", "Off colour",
+  "Date code missing", "Date code blur", "Allergen carry-over", "Hold released early",
+  // beverages
+  "Cap loose", "Cap torque drift", "Cap tilt", "Fill level low", "Fill level high",
+  "Carbonation low", "Carbonation high", "Bottle crack", "Bottle scuff", "Seam defect",
+  "Brix off-spec", "Brix drift", "pH out of band", "Label skew", "Label bubble",
+  "Pre-form burst", "Vision reject · bottle",
+  // cookies / wafer
+  "Over-bake", "Under-bake", "Edge crack", "Hairline crack", "Surface burn",
+  "Moisture high", "Moisture low", "Cream weight off", "Cream squeeze-out",
+  "Vision reject · cookie", "Broken biscuit", "Wafer delamination",
+  // soap
+  "Stamp mis-impression", "Stamp blur", "Wrapper jam", "Wrapper tear",
+  "Soft bar", "Bar warp", "Air void", "Surface bloom",
+  // masala / spice
+  "Coarse particle", "Particle size off", "Allergen risk", "Moisture high · masala",
+  "Color drift", "Aroma off", "Sieve breakthrough", "Pouch seal leak", "MD reject",
+  // juices / aseptic
+  "Carton seal misalign", "Leaker", "O₂ ingress", "H₂O₂ over-residual", "Seal leak",
+  "Straw misplaced", "Carton crush", "Spoilage", "Tetra layer separation",
+];
+
+/* ─── Deterministic PRNG + event generators ──────────────────────────────
+ * Generates many events per machine so Pareto charts, the rejection logger,
+ * and the downtime logger all look realistic. SSR-stable: seeded purely off
+ * machine IDs and indices, never Math.random.
+ */
+
+function makeRandom(seed: string) {
+  let x = 2166136261;
+  for (const c of seed) { x ^= c.charCodeAt(0); x = Math.imul(x, 16777619); }
+  return () => {
+    x = (x * 9301 + 49297) | 0;
+    return ((x >>> 0) % 1_000_000) / 1_000_000;
+  };
+}
+
+const REJECTION_REASONS_BY_PRODUCT: Record<string, string[]> = {
+  Beverages: [
+    // ordered roughly by frequency (Pareto pick favours earlier entries)
+    "Cap torque drift", "Cap loose", "Fill level low", "Underweight",
+    "Carbonation low", "Brix off-spec", "Label skew", "Date code blur",
+    "Cap tilt", "Bottle scuff", "Fill level high", "Carbonation high",
+    "Brix drift", "Vision reject · bottle", "Bottle crack", "Pre-form burst",
+    "Label bubble", "Seam defect", "Date code missing", "pH out of band",
+    "Foreign body", "Off colour",
+  ],
+  Cookies: [
+    "Over-bake", "Edge crack", "Under-bake", "Hairline crack",
+    "Underweight", "Cream weight off", "Moisture high", "Surface burn",
+    "Vision reject · cookie", "Broken biscuit", "Moisture low",
+    "Cream squeeze-out", "Wafer delamination", "Off colour",
+    "Foreign body", "Date code missing",
+  ],
+  Masala: [
+    "Coarse particle", "Particle size off", "Moisture high · masala",
+    "Pouch seal leak", "Color drift", "MD reject", "Underweight",
+    "Sieve breakthrough", "Aroma off", "Allergen risk", "Foreign body",
+    "Mis-label", "Date code missing", "Off colour",
+  ],
+  Soap: [
+    "Edge crack", "Stamp mis-impression", "Stamp blur", "Bar warp",
+    "Wrapper jam", "Wrapper tear", "Underweight", "Overweight",
+    "Air void", "Soft bar", "Surface bloom", "Off colour",
+    "Foreign body", "Mis-label",
+  ],
+  "Packet Juices": [
+    "Leaker", "Seal leak", "Carton seal misalign", "O₂ ingress",
+    "H₂O₂ over-residual", "Straw misplaced", "Carton crush",
+    "Fill level low", "Spoilage", "Tetra layer separation",
+    "Date code missing", "Mis-label", "Foreign body",
+  ],
+};
+
+const REPORTERS_BY_PLANT: Record<string, string[]> = {
+  P1: ["V. Mehta", "S. Patil", "A. Singh"],  // Mumbai · Beverages
+  P2: ["S. Patil", "N. Iyer"],                // Indore · Cookies
+  P3: ["R. Kumar", "A. Singh"],               // Nashik · Soap
+  P4: ["P. Joshi"],                            // Pune · Masala
+  P5: ["M. Rao"],                              // Bangalore · Juices
+};
+
+function generateRejectionEvents(): RejectionEvent[] {
+  const out: RejectionEvent[] = [];
+  let counter = 0;
+  for (const m of MACHINES) {
+    const line = LINES.find((l) => l.id === m.lineId);
+    if (!line) continue;
+    // Pulveriser, Cartoner, Carbonator etc. don't reject much by themselves.
+    // Skip clearly non-pack lines from drowning the Pareto.
+    const reasons = REJECTION_REASONS_BY_PRODUCT[line.product] ?? REJECTION_REASONS_BY_PRODUCT.Beverages;
+    const reporters = REPORTERS_BY_PLANT[line.plantId] ?? ["R. Kumar"];
+    const rnd = makeRandom("rej-" + m.id);
+    const count = 3 + Math.floor(rnd() * 6); // 3–8 events per machine
+    for (let i = 0; i < count; i++) {
+      // Pareto-shaped reason pick — earlier indices much more likely
+      const r1 = rnd();
+      const reasonIdx = Math.floor(r1 * r1 * reasons.length);
+      const reason = reasons[Math.min(reasons.length - 1, reasonIdx)];
+      const qty = 2 + Math.floor(rnd() * 32);             // 2–33 units
+      const minsAgo = 15 + Math.floor(rnd() * 880);       // 15 min – ~14 hr ago
+      const cat: "scrap" | "rework" = rnd() < 0.55 ? "rework" : "scrap";
+      const reporter = reporters[Math.floor(rnd() * reporters.length)];
+      out.push({
+        id: `RJ-${m.id}-${i}`,
+        machineId: m.id,
+        time: ago(minsAgo),
+        qty,
+        reason,
+        category: cat,
+        stage: m.name,
+        loggedBy: reporter,
+      });
+      counter++;
+    }
+  }
+  void counter;
+  return out;
+}
+
+function generateDowntimeEvents(): DowntimeEvent[] {
+  const out: DowntimeEvent[] = [];
+  let openIdx = 0;
+  for (const m of MACHINES) {
+    const line = LINES.find((l) => l.id === m.lineId);
+    if (!line) continue;
+    const rnd = makeRandom("dt-" + m.id);
+    const count = 1 + Math.floor(rnd() * 4); // 1–4 events per machine
+    for (let i = 0; i < count; i++) {
+      // Pareto-shape: earlier reasons hit more often
+      const r1 = rnd();
+      const reasonIdx = Math.floor(r1 * r1 * DOWNTIME_REASONS.length);
+      const def = DOWNTIME_REASONS[Math.min(DOWNTIME_REASONS.length - 1, reasonIdx)];
+      const duration = 5 + Math.floor(rnd() * 115); // 5–120 min
+      const minsAgo = 10 + Math.floor(rnd() * 700); // 10 min – ~12 hr ago
+      // Keep ~5 events open across the dataset so the "Open Events" KPI has signal.
+      const isOpen = openIdx < 5 && rnd() < 0.18;
+      if (isOpen) openIdx++;
+      out.push({
+        id: `DT-${m.id}-${i}`,
+        machineId: m.id,
+        startTime: ago(minsAgo),
+        endTime: isOpen ? null : ago(minsAgo - duration > 0 ? minsAgo - duration : 5),
+        duration,
+        reason: def.label,
+        category: def.category,
+        loggedBy: REPORTERS_BY_PLANT[line.plantId]?.[0] ?? "R. Kumar",
+      });
+    }
+  }
+  return out;
+}
+
+export const REJECTION_EVENTS: RejectionEvent[] = generateRejectionEvents();
+
+export const DOWNTIME_EVENTS: DowntimeEvent[] = generateDowntimeEvents();
+
+/* The hand-typed event arrays below are retained as comments for reference
+ * but no longer used — generators above produce far more events with reasons
+ * already filled in.
+ */
+const _LEGACY_DOWNTIME_EVENTS: DowntimeEvent[] = [
   // currently open
   { id: "D1",  machineId: "M6",  startTime: ago(48),  endTime: null,       duration: 48,  reason: null,                          category: null,           loggedBy: null },
   { id: "D3",  machineId: "M9",  startTime: ago(22),  endTime: null,       duration: 22,  reason: null,                          category: null,           loggedBy: null },
@@ -299,7 +485,7 @@ export const DOWNTIME_EVENTS: DowntimeEvent[] = [
   { id: "D16", machineId: "M22", startTime: ago(240), endTime: ago(228),   duration: 12,  reason: "CIP cycle",                   category: "process",      loggedBy: "M. Rao" },
 ];
 
-export const REJECTION_EVENTS: RejectionEvent[] = [
+const _LEGACY_REJECTION_EVENTS: RejectionEvent[] = [
   // ─── Nashik · Soap (L1 + L10 + L11) ───
   { id: "R1",  machineId: "M5",  time: ago(15),  qty: 14, reason: "Underweight",          category: "rework", stage: "Check Weigher", loggedBy: "R. Kumar" },
   { id: "R2",  machineId: "M3",  time: ago(45),  qty: 32, reason: "Edge crack",           category: "scrap",  stage: "Stamping",      loggedBy: "R. Kumar" },
@@ -361,6 +547,7 @@ export const REJECTION_EVENTS: RejectionEvent[] = [
   { id: "R50", machineId: "M31", time: ago(140), qty: 11, reason: "Cap loose",            category: "scrap",  stage: "Crown Capper",  loggedBy: "V. Mehta" },
   { id: "R51", machineId: "M32", time: ago(80),  qty: 4,  reason: "Mis-label",            category: "rework", stage: "EBI Inspector", loggedBy: "V. Mehta" },
 ];
+void _LEGACY_DOWNTIME_EVENTS; void _LEGACY_REJECTION_EVENTS;
 
 const mkPlan = (
   o: Partial<PlanItem> & { id: string; lineId: string; sku: string; skuName: string; batchNo: string; targetQty: number; actualQty: number; startTime: string; endTime: string; status: PlanItem["status"]; machineName: string; }
@@ -437,25 +624,6 @@ export const BPRS: BPR[] = LINES.map((line, i) => {
     steps, machines,
   } as BPR;
 }).filter(Boolean) as BPR[];
-
-export const DOWNTIME_REASONS = [
-  { code: "MECH-01", label: "Mechanical breakdown", category: "mechanical" as const },
-  { code: "MECH-02", label: "Bearing / seal failure", category: "mechanical" as const },
-  { code: "ELEC-01", label: "Electrical fault / trip", category: "electrical" as const },
-  { code: "ELEC-02", label: "Sensor failure", category: "electrical" as const },
-  { code: "PROC-01", label: "Process parameter drift", category: "process" as const },
-  { code: "PROC-02", label: "CIP / cleaning in progress", category: "process" as const },
-  { code: "CHG-01", label: "SKU changeover", category: "changeover" as const },
-  { code: "CHG-02", label: "Format change", category: "changeover" as const },
-  { code: "MAT-01", label: "No material", category: "no-material" as const },
-  { code: "MAT-02", label: "Upstream starvation", category: "no-material" as const },
-];
-
-export const REJECTION_REASONS = [
-  "Underweight", "Overweight", "Edge crack", "Seal leak", "Coarse particle",
-  "Off colour", "Over-bake", "Under-bake", "Mis-label", "Cap loose", "Foreign body", "Allergen risk",
-  "Stamp mis-impression", "Fill level low", "Seam defect", "Carton seal misalign",
-];
 
 // Aggregated helpers
 export const oeeBy = (lineId?: string) => {
