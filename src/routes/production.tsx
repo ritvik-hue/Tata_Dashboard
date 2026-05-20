@@ -7,29 +7,21 @@ import { PlantRanking } from "@/components/PlantRanking";
 import { PlantSelector } from "@/components/PlantSelector";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { AnalysisTab } from "@/components/ProductionAnalysis";
+import { RecommendationsTable } from "@/components/RecommendationsTable";
+import { PRODUCTIVITY_RECS } from "@/data/recommendations";
 import { DateRangePicker, DEFAULT_RANGE, type DateRange } from "@/components/DateRangePicker";
 import { KpiCard } from "@/components/KpiCard";
 import { cn } from "@/lib/utils";
 import {
-  PROD_LINES, oeeTrend, productionVsPlan, hoursAnalysis, downtimePareto,
-  rejectionPareto, plantCompare, RECOMMENDATIONS, REC_CATEGORY_META,
-  type ProdLine, type ProdMachine, type Recommendation, type RecCategory, type RecPriority,
+  PROD_LINES,
+  type ProdLine, type ProdMachine,
 } from "@/data/production";
 import {
-  ResponsiveContainer, LineChart, Line, AreaChart, Area,
-  XAxis, YAxis, Tooltip, CartesianGrid, Legend, ComposedChart,
-} from "recharts";
-import {
-  Activity, AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Clock,
-  Factory, Lightbulb, TrendingUp, X, Zap, Filter, Info, Sparkles, ArrowRight, Gauge, LayoutGrid,
+  Activity, AlertTriangle, Clock,
+  Factory, TrendingUp, ArrowRight, Gauge, LayoutGrid,
 } from "lucide-react";
 
 const productionSearch = z.object({ plant: z.string().optional() });
@@ -41,7 +33,6 @@ export const Route = createFileRoute("/production")({
 });
 
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
-const fmtINR = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
 function ProductionPage() {
   const loading = useInitialLoad(400);
@@ -118,9 +109,13 @@ function AllPlantsLiveView() {
     }>;
   }, []);
 
-  const groupOEE = rows.reduce((s, r) => s + r.oee, 0) / rows.length;
+  // Group OEE — output-weighted across all lines (not unweighted plant average),
+  // so bigger plants dominate the headline the same way they dominate output.
   const totalOutput = rows.reduce((s, r) => s + r.output, 0);
   const totalTarget = rows.reduce((s, r) => s + r.target, 0);
+  const groupOEE = totalTarget > 0
+    ? rows.reduce((s, r) => s + r.oee * r.target, 0) / totalTarget
+    : 0;
   const totalLines = rows.reduce((s, r) => s + r.n, 0);
   const activeLines = rows.reduce((s, r) => s + r.running, 0);
   const totalAlerts = rows.reduce((s, r) => s + r.alerts, 0);
@@ -589,6 +584,11 @@ function UtilityStrip({ line }: { line: ProdLine }) {
   const g = ccp.filter((m) => m.status === "green").length;
   const a = ccp.filter((m) => m.status === "amber").length;
   const r = ccp.filter((m) => m.status === "red").length;
+  // Shift remaining drives both the "h m" display and the EOS projection so
+  // the two reconcile (used to be "2h 14m" but EOS used 2.2 hours).
+  const hoursRemaining = 2.23;
+  const remH = Math.floor(hoursRemaining);
+  const remM = Math.round((hoursRemaining - remH) * 60);
   return (
     <div className="grid md:grid-cols-3 gap-3">
       <Card className="bg-surface"><CardHeader className="pb-2"><CardTitle className="text-sm">CCP Status</CardTitle></CardHeader>
@@ -613,9 +613,9 @@ function UtilityStrip({ line }: { line: ProdLine }) {
       </Card>
       <Card className="bg-surface"><CardHeader className="pb-2"><CardTitle className="text-sm">Shift Remaining</CardTitle></CardHeader>
         <CardContent>
-          <div className="num text-2xl font-semibold text-primary">2h 14m</div>
+          <div className="num text-2xl font-semibold text-primary">{remH}h {String(remM).padStart(2, "0")}m</div>
           <div className="text-xs text-muted-foreground mt-1">
-            Projected EOS: <span className="num text-foreground">{Math.round(line.outputNow + line.rateNow * 2.2).toLocaleString()}</span> units
+            Projected EOS: <span className="num text-foreground">{Math.round(line.outputNow + line.rateNow * hoursRemaining).toLocaleString()}</span> units
           </div>
         </CardContent>
       </Card>
@@ -641,216 +641,12 @@ function Sparkline({ data, className, tick = 0 }: { data: number[]; className?: 
 /* ═══════════════════ TAB 3 — RECOMMENDATIONS ═══════════════════ */
 
 function RecommendTab({ plantId }: { plantId?: string }) {
-  const [line, setLine] = useState("all");
-  const [category, setCategory] = useState<RecCategory | "all">("all");
-  const [priority, setPriority] = useState<RecPriority | "all">("all");
-  const [states, setStates] = useState<Record<string, "open" | "accepted" | "snoozed" | "dismissed">>({});
-
-  const plantName = plantId ? plantById(plantId)?.name : undefined;
-  const lineOptions = useMemo(
-    () => (plantName ? PROD_LINES.filter((l) => l.plant === plantName) : PROD_LINES),
-    [plantName],
-  );
-
-  const filtered = RECOMMENDATIONS.filter((r) => {
-    if (line !== "all" && r.lineId !== line) return false;
-    if (plantName) {
-      const ln = PROD_LINES.find((l) => l.id === r.lineId);
-      if (ln?.plant !== plantName) return false;
-    }
-    if (category !== "all" && r.category !== category) return false;
-    if (priority !== "all" && r.priority !== priority) return false;
-    return true;
-  }).sort((a, b) => {
-    const order = { high: 0, med: 1, low: 2 };
-    if (order[a.priority] !== order[b.priority]) return order[a.priority] - order[b.priority];
-    return a.ageMin - b.ageMin;
-  });
-
-  const open = filtered.filter((r) => (states[r.id] ?? "open") === "open");
-  const high = open.filter((r) => r.priority === "high").length;
-  const accepted = Object.values(states).filter((s) => s === "accepted").length;
-  const dismissed = Object.values(states).filter((s) => s === "dismissed").length;
-
+  const scope = plantId ? plantById(plantId)?.name : "All Plants";
   return (
-    <div className="space-y-4">
-      {/* Filters */}
-      <div className="flex flex-wrap gap-2 items-end">
-        <FilterSelect value={line} onChange={setLine} label="Line" options={[{ v: "all", l: "All" }, ...lineOptions.map((l) => ({ v: l.id, l: l.name }))]} />
-        <FilterSelect value={priority} onChange={(v) => setPriority(v as RecPriority | "all")} label="Priority" options={[
-          { v: "all", l: "All" }, { v: "high", l: "High" }, { v: "med", l: "Med" }, { v: "low", l: "Low" },
-        ]} />
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[9px] uppercase tracking-wider text-muted-foreground">Category</span>
-          <div className="flex flex-wrap gap-1.5">
-            <CategoryChip active={category === "all"} onClick={() => setCategory("all")} label="All" color="var(--muted-foreground)" />
-            {(Object.keys(REC_CATEGORY_META) as RecCategory[]).map((k) => (
-              <CategoryChip key={k} active={category === k} onClick={() => setCategory(k)}
-                label={`${REC_CATEGORY_META[k].emoji} ${REC_CATEGORY_META[k].label}`} color={REC_CATEGORY_META[k].color} />
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Counters */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        {[
-          { l: "Open", v: String(open.length), c: "text-primary" },
-          { l: "High Priority", v: String(high), c: "text-status-down" },
-          { l: "Accepted Today", v: `${accepted} (68%)`, c: "text-status-running" },
-          { l: "Dismissed Today", v: String(dismissed || 5), c: "text-muted-foreground" },
-          { l: "Predicted Savings", v: "₹14,200", c: "text-accent" },
-          { l: "Avg Time to Action", v: "8 min", c: "text-chart-3" },
-        ].map((k) => (
-          <div key={k.l} className="rounded-lg border border-border bg-card p-4">
-            <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">{k.l}</div>
-            <div className={cn("num text-xl font-semibold mt-1", k.c)}>{k.v}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Feed */}
-      <div className="space-y-3">
-        {filtered.length === 0 && (
-          <Card className="bg-surface"><CardContent className="py-10 text-center text-sm text-muted-foreground">
-            No recommendations match the filters.
-          </CardContent></Card>
-        )}
-        {filtered.map((r) => (
-          <RecommendationCard key={r.id} rec={r} state={states[r.id] ?? "open"}
-            onAction={(s) => setStates((prev) => ({ ...prev, [r.id]: s }))} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function CategoryChip({ active, onClick, label, color }: { active: boolean; onClick: () => void; label: string; color: string }) {
-  return (
-    <button onClick={onClick}
-      className={cn("h-8 px-3 rounded-full border text-xs font-medium transition",
-        active ? "border-primary/60 bg-primary/10 text-foreground" : "border-border bg-card text-muted-foreground hover:border-primary/40")}
-      style={active ? { boxShadow: `inset 0 0 0 1px ${color}` } : undefined}>
-      {label}
-    </button>
-  );
-}
-
-function RecommendationCard({ rec, state, onAction }: { rec: Recommendation; state: "open" | "accepted" | "snoozed" | "dismissed"; onAction: (s: typeof state) => void }) {
-  const [openTriggers, setOpenTriggers] = useState(true);
-  const [openWhy, setOpenWhy] = useState(false);
-  const [dismissReason, setDismissReason] = useState("");
-  const [showDismiss, setShowDismiss] = useState(false);
-  const meta = REC_CATEGORY_META[rec.category];
-
-  const prClass = rec.priority === "high" ? "bg-status-down/15 text-status-down border-status-down/40"
-                : rec.priority === "med" ? "bg-status-warning/15 text-status-warning border-status-warning/40"
-                : "bg-muted text-muted-foreground border-border";
-
-  const stateBadge = state === "accepted" ? <Badge className="bg-status-running/15 text-status-running border-status-running/40" variant="outline"><CheckCircle2 className="size-3 mr-1" />Accepted · awaiting outcome</Badge>
-                   : state === "snoozed" ? <Badge variant="outline" className="bg-status-warning/15 text-status-warning border-status-warning/40"><Clock className="size-3 mr-1" />Snoozed 15 min</Badge>
-                   : state === "dismissed" ? <Badge variant="outline"><X className="size-3 mr-1" />Dismissed</Badge>
-                   : null;
-
-  return (
-    <Card className="bg-card overflow-hidden">
-      <div className="flex">
-        <div className="w-1 shrink-0" style={{ background: meta.color }} />
-        <div className="flex-1 p-4">
-          <div className="flex items-start justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2 flex-wrap">
-              <Badge variant="outline" className="text-[10px] tracking-wider uppercase" style={{ borderColor: meta.color, color: meta.color }}>
-                {meta.emoji} {meta.label}
-              </Badge>
-              <Badge variant="outline" className={cn("text-[10px] tracking-wider uppercase", prClass)}>{rec.priority}</Badge>
-              {stateBadge}
-            </div>
-            <span className="text-[11px] text-muted-foreground num">{rec.ageMin} min ago</span>
-          </div>
-
-          <div className="text-[11px] uppercase tracking-wider text-muted-foreground mt-2">
-            {rec.lineName} · {rec.machine}
-          </div>
-
-          <div className="mt-2 rounded-md border border-border bg-surface/50 p-3">
-            <div className="font-medium text-sm">{rec.title}</div>
-            <div className="text-xs text-muted-foreground mt-1">{rec.body}</div>
-          </div>
-
-          <Collapsible open={openTriggers} onOpenChange={setOpenTriggers} className="mt-3">
-            <CollapsibleTrigger asChild>
-              <button className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-                {openTriggers ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />} Triggered by
-              </button>
-            </CollapsibleTrigger>
-            <CollapsibleContent className="mt-2 space-y-1.5">
-              {rec.triggers.map((t, i) => (
-                <div key={i} className="flex items-center justify-between text-xs gap-2">
-                  <span className="text-muted-foreground min-w-0 truncate">{t.name}</span>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="num font-medium">{t.value}</span>
-                    {t.spec && <span className="text-[10px] text-muted-foreground">{t.spec}</span>}
-                    <Sparkline data={t.trend} className="w-20 h-6" />
-                  </div>
-                </div>
-              ))}
-            </CollapsibleContent>
-          </Collapsible>
-
-          <div className="mt-3 flex items-center justify-between text-xs flex-wrap gap-2">
-            <div className="text-muted-foreground">
-              Estimated impact: <span className="num text-foreground">{rec.impact.units} units</span>
-              {rec.impact.inr > 0 && <> · <span className="num text-status-running">{fmtINR(rec.impact.inr)}</span></>}
-            </div>
-            <button className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground" onClick={() => setOpenWhy((o) => !o)}>
-              <Info className="size-3" /> Why
-            </button>
-          </div>
-
-          {openWhy && (
-            <div className="mt-2 rounded-md border border-dashed border-border bg-surface/40 p-2 text-[11px] text-muted-foreground font-mono">
-              <div className="text-foreground/80 mb-1">{rec.id}</div>
-              {rec.rule}
-            </div>
-          )}
-
-          {state === "open" && !showDismiss && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => onAction("accepted")} className="bg-primary text-primary-foreground"><Sparkles className="size-3 mr-1" /> Accept & Apply</Button>
-              <Button size="sm" variant="outline" onClick={() => onAction("snoozed")}><Clock className="size-3 mr-1" /> Snooze 15 min</Button>
-              <Button size="sm" variant="ghost" onClick={() => setShowDismiss(true)}><X className="size-3 mr-1" /> Dismiss with reason</Button>
-            </div>
-          )}
-
-          {showDismiss && state === "open" && (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Select value={dismissReason} onValueChange={setDismissReason}>
-                <SelectTrigger className="h-8 w-56 text-xs"><SelectValue placeholder="Reason for dismissing..." /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="na">Not applicable</SelectItem>
-                  <SelectItem value="false">False alarm</SelectItem>
-                  <SelectItem value="handled">Already handled</SelectItem>
-                  <SelectItem value="other">Other</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button size="sm" variant="destructive" disabled={!dismissReason} onClick={() => { onAction("dismissed"); setShowDismiss(false); }}>Confirm</Button>
-              <Button size="sm" variant="ghost" onClick={() => setShowDismiss(false)}>Cancel</Button>
-            </div>
-          )}
-        </div>
-      </div>
-    </Card>
-  );
-}
-
-function FilterSelect({ value, onChange, label, options }: { value: string; onChange: (v: string) => void; label: string; options: { v: string; l: string }[] }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-[9px] uppercase tracking-wider text-muted-foreground">{label}</span>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger className="h-8 w-44 text-xs"><SelectValue /></SelectTrigger>
-        <SelectContent>{options.map((o) => <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>)}</SelectContent>
-      </Select>
-    </div>
+    <RecommendationsTable
+      title={`Top Productivity Recommendations · ${scope}`}
+      rows={PRODUCTIVITY_RECS}
+      plantId={plantId}
+    />
   );
 }

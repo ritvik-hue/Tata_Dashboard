@@ -3,13 +3,13 @@ import { useMemo, useState } from "react";
 import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { KpiCard } from "@/components/KpiCard";
 import {
   PLANTS, LINES,
   SUSTAINABILITY_BY_PLANT, plantById, plantTrend,
 } from "@/lib/mock-data";
+import { PROD_LINES } from "@/data/production";
 import { PlantTrendChart } from "@/components/PlantTrendChart";
 import { DateRangePicker, DEFAULT_RANGE, type DateRange } from "@/components/DateRangePicker";
 import {
@@ -22,6 +22,8 @@ import {
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { PlantSelector } from "@/components/PlantSelector";
 import { LineCarousel } from "@/components/LineCarousel";
+import { RecommendationsTable } from "@/components/RecommendationsTable";
+import { SUSTAINABILITY_RECS } from "@/data/recommendations";
 import { cn } from "@/lib/utils";
 
 const search = z.object({ plant: z.string().optional(), line: z.string().optional() });
@@ -107,20 +109,32 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
     [],
   );
 
-  // Volume-weighted aggregates (equal weight here — adjust when production volumes available)
-  const groupCarbon = +(rows.reduce((s, r) => s + r.carbon, 0) / rows.length).toFixed(2);
-  const groupRenewable = +(rows.reduce((s, r) => s + r.renewable, 0) / rows.length).toFixed(0);
-  const groupWater = +(rows.reduce((s, r) => s + r.water, 0) / rows.length).toFixed(2);
-  const groupWaste = +(rows.reduce((s, r) => s + r.wasteDiv, 0) / rows.length).toFixed(1);
+  // Production-weighted group aggregates — bigger plants (by PROD_LINES output)
+  // dominate the headline numbers, matching how intensity is reported in real
+  // FMCG ESG filings. Falls back to equal weight if a plant has no production.
+  const plantWeight = (pid: string) =>
+    PROD_LINES.filter((l) => l.plant === plantById(pid)?.name).reduce((s, l) => s + l.outputNow, 0) || 1;
+  const weights = rows.map((r) => plantWeight(r.plant.id));
+  const totalWeight = weights.reduce((s, w) => s + w, 0) || 1;
+  const wAvg = (pick: (r: typeof rows[number]) => number) =>
+    rows.reduce((s, r, i) => s + pick(r) * weights[i], 0) / totalWeight;
+  const groupCarbon = +wAvg((r) => r.carbon).toFixed(2);
+  const groupRenewable = Math.round(wAvg((r) => r.renewable));
+  const groupWater = +wAvg((r) => r.water).toFixed(2);
+  const groupWaste = +wAvg((r) => r.wasteDiv).toFixed(1);
 
-  // 12-month group trend (synthesized declining curve)
+  // 12-month group trend — anchored to the actual group carbon (not magic 2.2),
+  // and the SBTi pathway tapers to a 2030 target of 1.5 tCO₂e/t.
   const trend = Array.from({ length: 12 }, (_, i) => {
     const month = new Date(2025, 5 + i, 1).toLocaleString("default", { month: "short" });
-    const base = 2.2 - i * 0.04;
+    const startActual = groupCarbon * 1.08; // 12 months ago = 8% higher than today
+    const slopeActual = (groupCarbon - startActual) / 11;
+    const startSBTi = startActual;
+    const sbtiSlope = (1.5 - startSBTi) / (12 + 48); // glide to 1.5 by 2030 (~60 months)
     return {
       month,
-      Actual: +(base + Math.sin(i / 2) * 0.005).toFixed(3),
-      SBTi:   +(2.2 - i * 0.042).toFixed(2),
+      Actual: +(startActual + slopeActual * i + Math.sin(i / 2) * 0.02).toFixed(3),
+      SBTi:   +(startSBTi + sbtiSlope * i).toFixed(2),
     };
   });
 
@@ -223,7 +237,7 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                <YAxis tickFormatter={(v) => v.toFixed(2)} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} domain={[0.14, 0.24]} />
+                <YAxis tickFormatter={(v) => v.toFixed(2)} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} domain={[1.3, 2.4]} />
                 <Tooltip
                   contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
                   formatter={(v: number) => `${v.toFixed(3)} tCO₂e/t`}
@@ -347,9 +361,21 @@ function SinglePlantView({ plantId }: { plantId: string }) {
   const navigate = useNavigate();
   const drillToLine = (lid: string) => navigate({ to: "/bpr", search: { plant: plantId, line: lid } });
 
-  // Per-line variance helper (deterministic from line id) — used both for the
-  // chart and for narrowing KPIs to a specific line.
-  const lineVariance = (lid: string) => (((lid.charCodeAt(lid.length - 1) - 48) % 7) - 3) * 0.05;
+  // Per-line variance — driven by the line's actual OEE relative to the plant
+  // average. A line running at lower OEE wastes more energy per unit produced.
+  // Same source PROD_LINES used by the Production / Quality / Cost dashboards.
+  const plantName = plantById(plantId)?.name;
+  const plantLines = PROD_LINES.filter((l) => l.plant === plantName);
+  const plantAvgOEE = plantLines.length
+    ? plantLines.reduce((s, l) => s + l.oee, 0) / plantLines.length
+    : 0.7;
+  const lineVariance = (lid: string) => {
+    const pl = PROD_LINES.find((p) => p.id === lid);
+    if (!pl || plantAvgOEE === 0) return 0;
+    // OEE 10 pts below avg ⇒ +10% energy intensity (kWh/kg). Bounded ±20%.
+    const delta = (plantAvgOEE - pl.oee) / Math.max(0.01, plantAvgOEE);
+    return Math.max(-0.20, Math.min(0.20, delta));
+  };
   const lineEnergy = (lid: string) => +(k.energy * (1 + lineVariance(lid))).toFixed(3);
 
   // KPIs respond to line filter (energy/water scaled, carbon/waste held at plant)
@@ -379,9 +405,7 @@ function SinglePlantView({ plantId }: { plantId: string }) {
         onChange={setLineId}
         showOutput={false}
         kpiFor={(l) => {
-          // Same deterministic per-line variance used by the chart below
-          const variance = (((l.id.charCodeAt(l.id.length - 1) - 48) % 7) - 3) * 0.05;
-          const energy = +(k.energy * (1 + variance)).toFixed(2);
+          const energy = lineEnergy(l.id);
           return {
             label: "kWh / kg",
             value: energy.toFixed(2),
@@ -547,44 +571,32 @@ function SinglePlantView({ plantId }: { plantId: string }) {
         </CardContent>
       </Card>
 
-      <Card className="bg-surface">
-        <CardHeader className="pb-2"><CardTitle className="text-sm">Top Recommendations</CardTitle></CardHeader>
-        <CardContent className="space-y-2">
-          {RECS.map((r, i) => (
-            <div key={i} className="flex items-start gap-3 rounded-md border border-border bg-card p-3">
-              <Badge variant="outline" className={cn(
-                "shrink-0 text-[10px] uppercase tracking-wider",
-                r.priority === "high" ? "bg-status-down/15 text-status-down border-status-down/40"
-                : r.priority === "med" ? "bg-status-warning/15 text-status-warning border-status-warning/40"
-                : "bg-status-running/15 text-status-running border-status-running/40",
-              )}>{r.priority}</Badge>
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-medium leading-tight">{r.title}</div>
-                <div className="text-[11px] text-muted-foreground mt-0.5">{r.body}</div>
-              </div>
-              <div className="text-right shrink-0">
-                <div className="num text-sm font-semibold text-status-running">{r.impact}</div>
-                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{r.unit}</div>
-              </div>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+      <RecommendationsTable
+        title={`Top Sustainability Recommendations · ${plantById(plantId)?.name ?? "Plant"}`}
+        rows={SUSTAINABILITY_RECS}
+        plantId={plantId}
+      />
     </>
   );
 }
-
-const RECS = [
-  { priority: "high", title: "Compressed air leak audit · utility room",      body: "Pressure baseline drift +9% over 14d · estimated 18 leaks across plant",         impact: "82",  unit: "MWh/yr" },
-  { priority: "med",  title: "CIP cycle optimisation · cleaning sequence",    body: "Final rinse can be reduced 20% based on conductivity trend",                  impact: "140", unit: "kL/yr"  },
-  { priority: "med",  title: "Boiler O₂ trim · combustion control",           body: "Flue O₂ averaging 6.2% vs 3-4% target · derate steam temp",                    impact: "60",  unit: "MWh/yr" },
-  { priority: "low",  title: "LED retrofit · packaging hall",                 body: "Last metal-halide bay · payback 1.4 yr",                                       impact: "22",  unit: "MWh/yr" },
-] as const;
 
 /* ─────────────────────────── Analysis tab ─────────────────────────────── */
 
 function SustainabilityAnalysisTab({ plantId }: { plantId?: string }) {
   const scope = plantId ? plantById(plantId)?.name : "All Plants";
+
+  // Scope-aware annual water intensity (used to anchor the quarter chart so the
+  // four quarters average to the same number the Live tab headline displays).
+  const annualWater = plantId
+    ? SUSTAINABILITY_BY_PLANT[plantId].water
+    : (() => {
+        // Production-weighted, same as Live tab.
+        const w = PLANTS.map((p) =>
+          PROD_LINES.filter((l) => l.plant === p.name).reduce((s, l) => s + l.outputNow, 0) || 1,
+        );
+        const tw = w.reduce((s, x) => s + x, 0);
+        return PLANTS.reduce((s, p, i) => s + SUSTAINABILITY_BY_PLANT[p.id].water * w[i], 0) / tw;
+      })();
 
   // 12-month carbon intensity trend. If a plant is selected, show just that
   // plant. Otherwise show every plant as a multi-line chart.
@@ -618,13 +630,14 @@ function SustainabilityAnalysisTab({ plantId }: { plantId?: string }) {
         { name: "Scope 3 · Supply chain", value: 49, color: "#9F7BE0" },
       ];
 
-  // Water intensity by quarter
+  // Water intensity by quarter — seasonal factors sum to 4 so the quarterly
+  // average reconciles with the annual water KPI shown on the Live tab.
   const water = [
-    { q: "Q1 · winter", value: 2.1 },
-    { q: "Q2 · summer", value: 2.7 },
-    { q: "Q3 · monsoon", value: 2.3 },
-    { q: "Q4 · post-monsoon", value: 2.2 },
-  ];
+    { q: "Q1 · winter",        factor: 0.90 },
+    { q: "Q2 · summer",        factor: 1.15 },
+    { q: "Q3 · monsoon",       factor: 0.95 },
+    { q: "Q4 · post-monsoon",  factor: 1.00 },
+  ].map((d) => ({ q: d.q, value: +(annualWater * d.factor).toFixed(2) }));
 
   // Waste streams (group or plant — same shape)
   const waste = [
@@ -731,42 +744,15 @@ function SustainabilityAnalysisTab({ plantId }: { plantId?: string }) {
 /* ─────────────────────────── Recommendations tab ──────────────────────── */
 
 function SustainabilityRecommendationsTab({ plantId }: { plantId?: string }) {
-  // For All Plants, show top group recommendations + project pipeline.
-  // For a specific plant, show the per-plant RECS list.
-  if (!plantId) {
-    const groupRecs = [
-      { priority: "high", title: "Approve PPA · Nashik 12 MW solar", body: "Adds 16,800 MWh/yr renewable · pushes group share past 50% target", impact: "16,800", unit: "MWh/yr" },
-      { priority: "high", title: "Compressed air leak audit · group-wide", body: "Plants reporting baseline drift averaging +9%/14d · estimated 80+ leaks", impact: "410", unit: "MWh/yr" },
-      { priority: "med",  title: "Boiler O₂ trim · 3 plants",                body: "Flue O₂ averaging 6.2% vs 3-4% target across Mumbai, Indore, Pune",      impact: "180", unit: "MWh/yr" },
-      { priority: "med",  title: "CIP optimisation programme · all plants",  body: "Final rinse reducible 20% based on conductivity trends",                impact: "620", unit: "kL/yr"  },
-      { priority: "low",  title: "LED retrofit · remaining packaging halls", body: "Last 4 MH bays across plants · payback 1.4 yr each",                    impact: "88",  unit: "MWh/yr" },
-    ] as const;
-    return (
-      <>
-        <Card className="bg-surface">
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Top Group Recommendations</CardTitle></CardHeader>
-          <CardContent className="space-y-2">
-            {groupRecs.map((r, i) => (
-              <div key={i} className="flex items-start gap-3 rounded-md border border-border bg-card p-3">
-                <Badge variant="outline" className={cn(
-                  "shrink-0 text-[10px] uppercase tracking-wider",
-                  r.priority === "high" ? "bg-status-down/15 text-status-down border-status-down/40"
-                  : r.priority === "med" ? "bg-status-warning/15 text-status-warning border-status-warning/40"
-                  : "bg-status-running/15 text-status-running border-status-running/40",
-                )}>{r.priority}</Badge>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-medium leading-tight">{r.title}</div>
-                  <div className="text-[11px] text-muted-foreground mt-0.5">{r.body}</div>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="num text-sm font-semibold text-status-running">{r.impact}</div>
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{r.unit}</div>
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
+  const scope = plantId ? plantById(plantId)?.name : "All Plants";
+  return (
+    <>
+      <RecommendationsTable
+        title={`Top Sustainability Recommendations · ${scope}`}
+        rows={SUSTAINABILITY_RECS}
+        plantId={plantId}
+      />
+      {!plantId && (
         <Card className="bg-surface">
           <CardHeader className="pb-2"><CardTitle className="text-sm">CapEx Pipeline</CardTitle></CardHeader>
           <CardContent className="space-y-2">
@@ -784,34 +770,7 @@ function SustainabilityRecommendationsTab({ plantId }: { plantId?: string }) {
             ))}
           </CardContent>
         </Card>
-      </>
-    );
-  }
-
-  // Per-plant: use RECS
-  return (
-    <Card className="bg-surface">
-      <CardHeader className="pb-2"><CardTitle className="text-sm">Plant Recommendations · {plantById(plantId)?.name}</CardTitle></CardHeader>
-      <CardContent className="space-y-2">
-        {RECS.map((r, i) => (
-          <div key={i} className="flex items-start gap-3 rounded-md border border-border bg-card p-3">
-            <Badge variant="outline" className={cn(
-              "shrink-0 text-[10px] uppercase tracking-wider",
-              r.priority === "high" ? "bg-status-down/15 text-status-down border-status-down/40"
-              : r.priority === "med" ? "bg-status-warning/15 text-status-warning border-status-warning/40"
-              : "bg-status-running/15 text-status-running border-status-running/40",
-            )}>{r.priority}</Badge>
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium leading-tight">{r.title}</div>
-              <div className="text-[11px] text-muted-foreground mt-0.5">{r.body}</div>
-            </div>
-            <div className="text-right shrink-0">
-              <div className="num text-sm font-semibold text-status-running">{r.impact}</div>
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{r.unit}</div>
-            </div>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
+      )}
+    </>
   );
 }

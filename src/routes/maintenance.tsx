@@ -12,6 +12,8 @@ import { PlantTrendChart } from "@/components/PlantTrendChart";
 import { PlantRanking } from "@/components/PlantRanking";
 import { ParetoChart } from "@/components/ParetoChart";
 import { DateRangePicker, DEFAULT_RANGE, type DateRange } from "@/components/DateRangePicker";
+import { RecommendationsTable } from "@/components/RecommendationsTable";
+import { MAINTENANCE_RECS } from "@/data/recommendations";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { PlantSelector } from "@/components/PlantSelector";
 import { LineCarousel } from "@/components/LineCarousel";
@@ -793,52 +795,12 @@ function MaintenanceAnalysisTab({ plantId, tree }: { plantId?: string; tree: Row
 /* ─────────────────────────── Recommendations tab ──────────────────────── */
 
 function MaintenanceRecommendationsTab({ plantId }: { plantId?: string }) {
-  const groupRecs = [
-    { priority: "high", title: "Compressed air leak audit · group-wide",       body: "Avg baseline drift +9%/14d across plants · estimated 80+ leaks", impact: "410",   unit: "MWh/yr" },
-    { priority: "high", title: "PM overdue · 6 critical machines",             body: "Vacuum pump · 2 carbonators · 3 mills past PM date by 15+ days",  impact: "—",     unit: "" },
-    { priority: "med",  title: "Boiler O₂ trim · combustion tuning",           body: "Flue O₂ averaging 6.2% vs 3–4% target · Mumbai + Indore + Pune",  impact: "180",   unit: "MWh/yr" },
-    { priority: "med",  title: "Power factor correction · Pune · Nashik",    body: "PF dipping to 0.86 in evening peaks · penalty exposure ₹42k/mo",  impact: "₹5.0L", unit: "/yr"    },
-    { priority: "med",  title: "VFD retrofit · 14 fixed-speed motors",         body: "Identified across blowers and pumps · payback 1.8–2.4 yr",        impact: "560",   unit: "MWh/yr" },
-    { priority: "low",  title: "LED retrofit · remaining packaging halls",     body: "Last 4 MH bays · payback 1.4 yr each",                            impact: "88",    unit: "MWh/yr" },
-  ] as const;
-  const plantRecs = [
-    { priority: "high", title: "Sachet packer M20 · long-overdue PM",          body: "Open downtime 95 min · bearing replacement scheduled but unstarted", impact: "—",  unit: "" },
-    { priority: "high", title: "Compressed air leak survey · utility room",    body: "Pressure baseline drift +9% over 14d · estimated 18 leaks",          impact: "82", unit: "MWh/yr" },
-    { priority: "med",  title: "Pump capper M47 · spare parts kit",            body: "Repeated changeover delays · stock kit at plant",                    impact: "—",  unit: "" },
-    { priority: "med",  title: "Cooling tower fill replacement",               body: "Approach temp +2°C above baseline · 14% efficiency loss",            impact: "44", unit: "MWh/yr" },
-    { priority: "low",  title: "Insulation survey · steam header",             body: "IR scan identified 7 cold patches · payback 8 months",               impact: "22", unit: "MWh/yr" },
-  ] as const;
-  const recs = plantId ? plantRecs : groupRecs;
-
+  const scope = plantId ? plantById(plantId)?.name : "All Plants";
   return (
-    <Card className="bg-surface">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-sm">
-          Top Maintenance & Energy Recommendations · {plantId ? plantById(plantId)?.name : "All Plants"}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        {recs.map((r, i) => (
-          <div key={i} className="flex items-start gap-3 rounded-md border border-border bg-card p-3">
-            <Badge variant="outline" className={cn(
-              "shrink-0 text-[10px] uppercase tracking-wider",
-              r.priority === "high" ? "bg-status-down/15 text-status-down border-status-down/40"
-              : r.priority === "med" ? "bg-status-warning/15 text-status-warning border-status-warning/40"
-              : "bg-status-running/15 text-status-running border-status-running/40",
-            )}>{r.priority}</Badge>
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium leading-tight">{r.title}</div>
-              <div className="text-[11px] text-muted-foreground mt-0.5">{r.body}</div>
-            </div>
-            {r.impact !== "—" && (
-              <div className="text-right shrink-0">
-                <div className="num text-sm font-semibold text-status-running">{r.impact}</div>
-                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{r.unit}</div>
-              </div>
-            )}
-          </div>
-        ))}
-      </CardContent>
-    </Card>
+    <RecommendationsTable
+      title={`Top Maintenance & Energy Recommendations · ${scope}`}
+      rows={MAINTENANCE_RECS}
+      plantId={plantId}
+    />
   );
 }

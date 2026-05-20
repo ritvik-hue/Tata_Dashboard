@@ -1,9 +1,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
 import {
-  PLANTS, LINES, MACHINES, PLAN, oeeByPlant, plantTrend,
+  PLANTS, LINES, MACHINES, PLAN, oeeByPlant, plantById, plantTrend,
   SAFETY_BY_PLANT, QUALITY_BY_PLANT, COST_BY_PLANT, SUSTAINABILITY_BY_PLANT,
 } from "@/lib/mock-data";
+import { PROD_LINES } from "@/data/production";
 import { useShift } from "@/lib/shift";
 import {
   ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid,
@@ -156,10 +157,17 @@ function buildPillars(factor: number): Pillar[] {
   const planAttain = planTarget ? Math.round((planActual / planTarget) * 100) : 0;
   const changeovers = PLAN.length; // demo proxy: total batches scheduled MTD
 
-  // Sustainability
-  const sAvg = (k: "energy" | "water" | "wasteDiv" | "renewable") => +(
-    PLANTS.reduce((s, p) => s + (SUSTAINABILITY_BY_PLANT[p.id]?.[k] ?? 0), 0) / PLANTS.length
-  ).toFixed(2);
+  // Sustainability — production-weighted so the value matches the Sustainability
+  // dashboard headline (which uses the same weighting from PROD_LINES.outputNow).
+  const sAvg = (k: "energy" | "water" | "wasteDiv" | "renewable") => {
+    const weights = PLANTS.map((p) =>
+      PROD_LINES.filter((l) => l.plant === plantById(p.id)?.name).reduce((s, l) => s + l.outputNow, 0) || 1,
+    );
+    const tw = weights.reduce((s, w) => s + w, 0) || 1;
+    const v = PLANTS.reduce((s, p, i) => s + (SUSTAINABILITY_BY_PLANT[p.id]?.[k] ?? 0) * weights[i], 0) / tw;
+    return +v.toFixed(2);
+  };
+  const sRenewable = Math.round(sAvg("renewable"));
 
   const sign = (v: number) => `${v > 0 ? "+" : ""}${v}`;
 
@@ -316,7 +324,7 @@ function buildPillars(factor: number): Pillar[] {
         { label: "Renewable share", value: `${sAvg("renewable")}%` },
       ],
       trend7d: sustTrend7,
-      insightText: <><b className="font-semibold">Group</b> · renewable 34% · pace below 50% target 2027</>,
+      insightText: <><b className="font-semibold">Group</b> · renewable {sRenewable}% · pace below 50% target 2027</>,
       insightSeverity: "warn",
     },
   ];

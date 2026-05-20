@@ -23,6 +23,8 @@ import { LineCarousel } from "@/components/LineCarousel";
 import { SafetyIncidentsModal, type IncidentCategory } from "@/components/SafetyIncidentsModal";
 import { ParetoChart } from "@/components/ParetoChart";
 import { DateRangePicker, DEFAULT_RANGE, type DateRange } from "@/components/DateRangePicker";
+import { RecommendationsTable } from "@/components/RecommendationsTable";
+import { SAFETY_RECS } from "@/data/recommendations";
 import { cn } from "@/lib/utils";
 
 const search = z.object({ plant: z.string().optional(), line: z.string().optional() });
@@ -240,12 +242,45 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
         </CardContent>
       </Card>
 
-      <RecommendationsCard recs={GROUP_RECS} />
+      <RecommendationsTable title="Top Safety Recommendations · All Plants" rows={SAFETY_RECS} />
     </>
   );
 }
 
 /* ───────────────────────── Single plant view ───────────────────────────── */
+
+/**
+ * Distribute an integer `total` across `lineIds` deterministically so that the
+ * per-line counts SUM EXACTLY to `total`. Uses a salt so different metrics get
+ * different but stable distributions. Result is keyed by line id.
+ */
+function distributeCount(total: number, lineIds: string[], salt: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (lineIds.length === 0) return out;
+  // Stable per-line weight in [1, 1.5).
+  const hashStr = (s: string) => {
+    let x = 2166136261;
+    for (const c of s) { x ^= c.charCodeAt(0); x = Math.imul(x, 16777619); }
+    return ((x >>> 0) % 1_000_000) / 1_000_000;
+  };
+  const weights = lineIds.map((id) => 1 + hashStr(id + salt) * 0.5);
+  const sumW = weights.reduce((a, b) => a + b, 0);
+  const raw = weights.map((w) => (w / sumW) * total);
+  const floored = raw.map((v) => Math.floor(v));
+  let remainder = total - floored.reduce((a, b) => a + b, 0);
+  // Hand out the remainder to lines with the largest fractional part — most
+  // "deserving" of the extra unit. Stable tiebreaker by index.
+  const fracOrder = raw
+    .map((v, i) => ({ i, frac: v - floored[i] }))
+    .sort((a, b) => b.frac - a.frac || a.i - b.i);
+  for (let j = 0; j < remainder && j < fracOrder.length; j++) floored[fracOrder[j].i] += 1;
+  // safety: if rounding caused negative (shouldn't), clamp to 0.
+  lineIds.forEach((id, i) => { out[id] = Math.max(0, floored[i]); });
+  // re-balance if clamping happened (rare)
+  const drift = total - Object.values(out).reduce((a, b) => a + b, 0);
+  if (drift !== 0 && lineIds[0]) out[lineIds[0]] += drift;
+  return out;
+}
 
 function SinglePlantView({ plantId }: { plantId: string }) {
   const k = SAFETY_BY_PLANT[plantId];
@@ -257,31 +292,49 @@ function SinglePlantView({ plantId }: { plantId: string }) {
   const [modal, setModal] = useState<{ category: IncidentCategory; count: number } | null>(null);
   const openModal = (category: IncidentCategory, count: number) => setModal({ category, count });
 
-  // Derived per-line numbers — deterministic narrowing of plant-level KPIs so
-  // every metric reacts when the user picks a line in the carousel.
-  const lineCount = LINES.filter((l) => l.plantId === plantId).length || 1;
-  const seed = lineId ? lineId.charCodeAt(lineId.length - 1) : 0;
-  const split = (total: number, extra = 0) =>
-    Math.max(0, Math.round(total / lineCount) + (seed % (extra + 1)));
+  // Deterministic per-line distributions whose sums equal the plant totals.
+  // The same maps are used by the LineCarousel KPIs and the top KPI cards
+  // (when a line is selected) so the breakdown reconciles end-to-end.
+  const plantLineIds = useMemo(
+    () => LINES.filter((l) => l.plantId === plantId).map((l) => l.id),
+    [plantId],
+  );
+  const byLine = useMemo(() => ({
+    violations30d: distributeCount(k.violations30d, plantLineIds, "v"),
+    incidents30d:  distributeCount(k.incidents30d,  plantLineIds, "i"),
+    nearMiss:      distributeCount(k.nearMiss,      plantLineIds, "n"),
+    openCAPA:      distributeCount(k.openCAPA,      plantLineIds, "c"),
+    overdueCAPA:   distributeCount(k.overdueCAPA,   plantLineIds, "o"),
+    activePermits: distributeCount(k.activePermits, plantLineIds, "p"),
+  }), [k, plantLineIds]);
+
+  // PPE compliance is a percentage — apply a small per-line delta around the
+  // plant baseline (doesn't need to sum), clamped 78–100.
+  const ppeFor = (lid: string) => {
+    let h = 0;
+    for (const c of lid + "ppe") h = (h * 31 + c.charCodeAt(0)) | 0;
+    const delta = ((h % 9) - 4);
+    return Math.max(78, Math.min(100, k.ppe + delta));
+  };
+
   const lineSplit = lineId
     ? {
-        violations30d: split(k.violations30d, 3),
-        incidents30d: split(k.incidents30d, 2),
-        openCAPA: split(k.openCAPA, 2),
-        overdueCAPA: split(k.overdueCAPA, 1),
-        activePermits: split(k.activePermits, 2),
-        nearMiss: split(k.nearMiss, 4),
-        // PPE compliance: small ±delta around plant baseline, clamped 78–100.
-        ppe: Math.max(78, Math.min(100, k.ppe + (((seed % 9) - 4)))),
+        violations30d: byLine.violations30d[lineId] ?? 0,
+        incidents30d:  byLine.incidents30d[lineId]  ?? 0,
+        openCAPA:      byLine.openCAPA[lineId]      ?? 0,
+        overdueCAPA:   byLine.overdueCAPA[lineId]   ?? 0,
+        activePermits: byLine.activePermits[lineId] ?? 0,
+        nearMiss:      byLine.nearMiss[lineId]      ?? 0,
+        ppe:           ppeFor(lineId),
       }
     : {
         violations30d: k.violations30d,
-        incidents30d: k.incidents30d,
-        openCAPA: k.openCAPA,
-        overdueCAPA: k.overdueCAPA,
+        incidents30d:  k.incidents30d,
+        openCAPA:      k.openCAPA,
+        overdueCAPA:   k.overdueCAPA,
         activePermits: k.activePermits,
-        nearMiss: k.nearMiss,
-        ppe: k.ppe,
+        nearMiss:      k.nearMiss,
+        ppe:           k.ppe,
       };
 
   return (
@@ -292,12 +345,8 @@ function SinglePlantView({ plantId }: { plantId: string }) {
         onChange={setLineId}
         showOutput={false}
         kpiFor={(l) => {
-          // Distribute plant incidents across lines deterministically — the per-line
-          // counts sum (approximately) to the plant's incidents30d.
-          const seed = l.id.charCodeAt(l.id.length - 1);
-          const base = Math.floor(k.incidents30d / lineCount);
-          const remainder = k.incidents30d - base * lineCount;
-          const incidents = Math.max(0, base + (seed % (lineCount + 1) < remainder ? 1 : 0));
+          // Same per-line map used by the KPI cards — line counts sum exactly to k.incidents30d.
+          const incidents = byLine.incidents30d[l.id] ?? 0;
           return {
             label: "Incidents · 30d",
             value: incidents.toString(),
@@ -339,7 +388,7 @@ function SinglePlantView({ plantId }: { plantId: string }) {
       <PillarStatusRow />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <RecommendationsCard recs={PLANT_RECS} />
+        <RecommendationsTable title={`Top Safety Recommendations · ${plantById(plantId)?.name ?? "Plant"}`} rows={SAFETY_RECS} plantId={plantId} />
         <Card className="bg-surface">
           <CardHeader className="pb-2"><CardTitle className="text-sm">Open CAPA · Safety</CardTitle></CardHeader>
           <CardContent className="space-y-2">
@@ -475,48 +524,6 @@ function SignalTile({ label, value, status }: { label: string; value: string; st
   );
 }
 
-function RecommendationsCard({ recs }: { recs: typeof GROUP_RECS }) {
-  return (
-    <Card className="bg-surface">
-      <CardHeader className="pb-2"><CardTitle className="text-sm">Top Safety Recommendations</CardTitle></CardHeader>
-      <CardContent className="space-y-2">
-        {recs.map((r, i) => (
-          <div key={i} className="flex items-start gap-3 rounded-md border border-border bg-card p-3">
-            <Badge variant="outline" className={cn(
-              "shrink-0 text-[10px] uppercase tracking-wider",
-              r.priority === "urgent" ? "bg-status-down/15 text-status-down border-status-down/40"
-              : r.priority === "high" ? "bg-status-down/10 text-status-down border-status-down/30"
-              : r.priority === "med" ? "bg-status-warning/15 text-status-warning border-status-warning/40"
-              : "bg-status-running/15 text-status-running border-status-running/40",
-            )}>{r.priority}</Badge>
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium leading-tight">{r.title}</div>
-              <div className="text-[11px] text-muted-foreground mt-0.5">{r.body}</div>
-            </div>
-            <Badge variant="outline" className="shrink-0 text-[10px] tracking-wider uppercase">{r.category}</Badge>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
-  );
-}
-
-const GROUP_RECS = [
-  { priority: "urgent", category: "Predictive",  title: "Heat-stress risk · Indore oven area",       body: "Ambient 38°C forecast + L3 14:00 shift · 2 first-aid cases last week at >37°C" },
-  { priority: "urgent", category: "Compliance",  title: "PSV cert overdue · Bangalore syrup tank",   body: "Last cert 14m ago · statutory 12m · halt vessel · book inspection same-day" },
-  { priority: "high",   category: "Pattern",     title: "Hand injury cluster · Indore moulder",      body: "4 hand injuries in 6 weeks at moulder unjamming · same pinch point" },
-  { priority: "high",   category: "Predictive",  title: "Manual handling risk · Mumbai raw bay",       body: "3 near-misses in 14d at 35 kg bag dumping · same operator group" },
-  { priority: "med",    category: "Compliance",  title: "Forklift driver licence expiring · 3 ops",  body: "P.Mehta, R.Kumar, A.Singh certifications expire next fortnight" },
-] as const;
-
-const PLANT_RECS = [
-  { priority: "urgent", category: "Live",        title: "Confined space overtime · L4 syrup tank",   body: "Permit issued 11:30 valid 2h · workers still inside at 14:00 · standby halt + retest" },
-  { priority: "high",   category: "Predictive",  title: "Slip risk · L4 filler area",                body: "CIP discharge sweep missed twice this week · slip near-miss today" },
-  { priority: "high",   category: "Pattern",     title: "Same operator · 5 near-misses · 30d",       body: "R.Sharma reported in 5 near-misses · supervisor coaching · NOT punitive" },
-  { priority: "med",    category: "Compliance",  title: "Quarterly evac drill overdue",              body: "Last drill 11 weeks ago · schedule within 7 days · roll call + assembly time" },
-  { priority: "low",    category: "Culture",     title: "Recognise top safety contributor · K.Iyer", body: "12 safety observations last month · 3 led to corrective actions" },
-] as const;
-
 const CAPA_LIST = [
   { title: "Install vacuum lifter · L2 bag dump",       source: "Near-miss",  owner: "Engg",   dueIn: 14, overdue: false },
   { title: "Re-coat L4 wet zone · anti-slip",           source: "Audit",      owner: "Facilities", dueIn: 3,  overdue: false },
@@ -640,12 +647,15 @@ function SafetyAnalysisTab({ plantId }: { plantId?: string }) {
 /* ─────────────────────────── Recommendations tab ──────────────────────── */
 
 function SafetyRecommendationsTab({ plantId }: { plantId?: string }) {
-  const recs = plantId ? PLANT_RECS : GROUP_RECS;
   const openCAPA = plantId ? CAPA_LIST.slice(0, SAFETY_BY_PLANT[plantId].openCAPA) : CAPA_LIST;
 
   return (
     <>
-      <RecommendationsCard recs={recs} />
+      <RecommendationsTable
+        title={`Top Safety Recommendations · ${plantId ? plantById(plantId)?.name : "All Plants"}`}
+        rows={SAFETY_RECS}
+        plantId={plantId}
+      />
       <Card className="bg-surface">
         <CardHeader className="pb-2"><CardTitle className="text-sm">Open CAPA · {plantId ? plantById(plantId)?.name : "all plants"}</CardTitle></CardHeader>
         <CardContent className="space-y-2">

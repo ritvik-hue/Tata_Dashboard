@@ -3,7 +3,6 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
 import { KpiCard } from "@/components/KpiCard";
 import { PlantSelector } from "@/components/PlantSelector";
 import { PlantTrendChart } from "@/components/PlantTrendChart";
@@ -12,8 +11,11 @@ import { LineCarousel } from "@/components/LineCarousel";
 import { ParetoChart } from "@/components/ParetoChart";
 import { DateRangePicker, DEFAULT_RANGE, type DateRange } from "@/components/DateRangePicker";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
-import { PLANTS, LINES, MACHINES, lineById, plantById, plantTrend } from "@/lib/mock-data";
-import { IndianRupee, Zap, Boxes, Users, Factory, TrendingUp, ArrowRight, Lightbulb, Clock, AlertTriangle } from "lucide-react";
+import { PLANTS, LINES, MACHINES, COST_BY_PLANT, lineById, plantById, plantTrend } from "@/lib/mock-data";
+import { PROD_LINES } from "@/data/production";
+import { RecommendationsTable } from "@/components/RecommendationsTable";
+import { COST_RECS } from "@/data/recommendations";
+import { IndianRupee, Zap, Boxes, Users, Factory, TrendingUp, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const costSearch = z.object({ plant: z.string().optional(), line: z.string().optional() });
@@ -43,16 +45,52 @@ interface CostBreakdown {
   budget: number;     // ₹ monthly budget
 }
 
+// Per-machine-type cost weighting — ovens / mills / fillers dominate; small
+// auxiliary equipment is cheap. Spreads the table so the worst offenders are
+// visibly heavier than the long tail.
+function typeCostFactor(name: string, type: string) {
+  const s = (name + " " + type).toLowerCase();
+  if (/oven|tunnel|fryer|boiler|roaster|saponi|pasteur/.test(s))     return 2.4;
+  if (/filler|seamer|carbonator|aseptic|htst/.test(s))               return 2.0;
+  if (/mill|pulveris|plodder|mixer|blender|spiral/.test(s))          return 1.6;
+  if (/cartoner|wrapper|sealer|capper|stamper|sieve|cutter/.test(s)) return 1.1;
+  if (/check.*weigh|metal.*detect|inspector|vision|coder|labeler|labeller/.test(s)) return 0.5;
+  if (/conveyor|loader|stacker|palletizer|chute/.test(s))            return 0.4;
+  return 1.0;
+}
+
+// Working days per month — MTD units = PROD_LINES.outputNow (one shift) × WORKING_DAYS.
+// Keeps Cost / Unit reconciled with the production volume shown on Production / Quality / CXO.
+const WORKING_DAYS = 25;
+
+/** Per-line monthly units = the line's actual shift throughput × working days.
+ *  Sums to the canonical production figure used across other dashboards. */
+function lineMonthlyUnits(lineId: string): number {
+  const pl = PROD_LINES.find((p) => p.id === lineId);
+  return Math.round((pl?.outputNow ?? 0) * WORKING_DAYS);
+}
+
 function machineCost(machineId: string): CostBreakdown {
-  const energy = round(r(machineId + "ce", 8000, 32000));
-  const material = round(r(machineId + "cm", 18000, 95000));
-  const labor = round(r(machineId + "cl", 6000, 22000));
-  const overhead = round(r(machineId + "co", 3000, 11000));
+  const m = MACHINES.find((mm) => mm.id === machineId);
+  const factor = m ? typeCostFactor(m.name, m.type) : 1;
+  const energy   = round(r(machineId + "ce", 8000,  32000) * factor);
+  const material = round(r(machineId + "cm", 18000, 95000) * factor);
+  const labor    = round(r(machineId + "cl", 6000,  22000) * factor);
+  const overhead = round(r(machineId + "co", 3000,  11000) * factor);
   const total = energy + material + labor + overhead;
-  const units = round(r(machineId + "cu", 6000, 48000));
-  // Budget ≈ a 0.95–1.10× factor on actual, so most machines run near plan,
-  // a few are over.
-  const budgetFactor = r(machineId + "cb", 0.90, 1.10);
+  // Units per machine = line's monthly throughput divided across its machines.
+  // Machines on a line are sequential, so aggregating per-machine units back up
+  // to the line gives the canonical line output × working days.
+  const lineId = m?.lineId ?? "";
+  const machineCount = lineId ? MACHINES.filter((mm) => mm.lineId === lineId).length : 1;
+  const units = lineId ? Math.round(lineMonthlyUnits(lineId) / Math.max(1, machineCount)) : 0;
+  // Budget — anchored to the plant's published variance in COST_BY_PLANT so the
+  // Cost dashboard plant table reconciles with the CXO Cost insight (e.g. Pune
+  // +6.2% vs plan). Small per-machine noise leaves the plant aggregate intact.
+  const plantId = lineId ? LINES.find((l) => l.id === lineId)?.plantId : undefined;
+  const plantVar = plantId ? COST_BY_PLANT[plantId]?.budgetVar ?? 0 : 0;
+  const noise = 0.97 + r(machineId + "cb", 0, 0.06);
+  const budgetFactor = (1 + plantVar / 100) * noise;
   const budget = round(total / budgetFactor);
   return { energy, material, labor, overhead, total, units, budget };
 }
@@ -62,13 +100,16 @@ function machineCost(machineId: string): CostBreakdown {
 function machineCostPrev(machineId: string): CostBreakdown {
   const c = machineCost(machineId);
   const mult = (suffix: string) => 0.85 + r(machineId + suffix, 0, 0.30);
+  // Last month's units drift only ±5% (small production variation MoM) so the
+  // Cost / Unit MoM hint is driven by cost change, not synthetic volume swings.
+  const unitDrift = 0.95 + r(machineId + "pu", 0, 0.10);
   return {
     energy:   round(c.energy   * mult("pe")),
     material: round(c.material * mult("pm")),
     labor:    round(c.labor    * mult("pl")),
     overhead: round(c.overhead * mult("po")),
     total:    round(c.total    * mult("pt")),
-    units:    round(c.units    * mult("pu")),
+    units:    round(c.units    * unitDrift),
     budget:   c.budget, // budget is the same across months
   };
 }
@@ -95,6 +136,12 @@ const fmtINR = (n: number) => {
 
 const variancePct = (actual: number, budget: number) =>
   budget > 0 ? ((actual - budget) / budget) * 100 : 0;
+
+// Category mix — matches the actual cost-generation distribution in machineCost
+// (energy avg 20K / material 56.5K / labor 14K / overhead 7K of 97.5K). Aligning
+// these means per-category variance ≈ total variance, so a plant that's +6% on
+// total reads as ~+6% on each category — no structural Energy-always-red bias.
+const CAT_MIX = { energy: 0.205, material: 0.579, labor: 0.144, overhead: 0.072 } as const;
 
 const varianceAccent = (v: number): "running" | "warning" | "down" =>
   v <= 1 ? "running" : v <= 5 ? "warning" : "down";
@@ -250,23 +297,23 @@ function AllPlantsView({
         <KpiCard
           label="Energy Cost"
           value={fmtINR(group.energy)}
-          accent={varianceAccent(variancePct(group.energy, group.budget * 0.16))}
+          accent={varianceAccent(variancePct(group.energy, group.budget * CAT_MIX.energy))}
           icon={<Zap className="size-4" />}
-          hint={<CostHint target={fmtINR(group.budget * 0.16)} current={group.energy} prev={groupPrev.energy} />}
+          hint={<CostHint target={fmtINR(group.budget * CAT_MIX.energy)} current={group.energy} prev={groupPrev.energy} />}
         />
         <KpiCard
           label="Material Cost"
           value={fmtINR(group.material)}
-          accent={varianceAccent(variancePct(group.material, group.budget * 0.58))}
+          accent={varianceAccent(variancePct(group.material, group.budget * CAT_MIX.material))}
           icon={<Boxes className="size-4" />}
-          hint={<CostHint target={fmtINR(group.budget * 0.58)} current={group.material} prev={groupPrev.material} />}
+          hint={<CostHint target={fmtINR(group.budget * CAT_MIX.material)} current={group.material} prev={groupPrev.material} />}
         />
         <KpiCard
           label="Labor Cost"
           value={fmtINR(group.labor)}
-          accent={varianceAccent(variancePct(group.labor, group.budget * 0.18))}
+          accent={varianceAccent(variancePct(group.labor, group.budget * CAT_MIX.labor))}
           icon={<Users className="size-4" />}
-          hint={<CostHint target={fmtINR(group.budget * 0.18)} current={group.labor} prev={groupPrev.labor} />}
+          hint={<CostHint target={fmtINR(group.budget * CAT_MIX.labor)} current={group.labor} prev={groupPrev.labor} />}
         />
         <KpiCard
           label="Cost / Unit"
@@ -298,19 +345,22 @@ function AllPlantsView({
           </CardContent>
         </Card>
         <PlantRanking
-          title="Plant Ranking · Cost"
-          hint="cheapest → most expensive"
+          title="Plant Ranking · Cost vs Plan"
+          hint="under plan → over plan"
           onPick={(id) => setPlant(id)}
           lowerIsBetter
-          rows={plantCosts.map((p) => ({
-            plantId: p.plant.id,
-            name: p.plant.name,
-            location: p.plant.location,
-            value: p.cost.total,
-            formatted: fmtINR(p.cost.total),
-            meta: `${variancePct(p.cost.total, p.cost.budget) >= 0 ? "+" : ""}${variancePct(p.cost.total, p.cost.budget).toFixed(1)}% vs plan`,
-            trend: totalTrend.map((d) => d[p.plant.id] as number),
-          }))}
+          rows={plantCosts.map((p) => {
+            const v = variancePct(p.cost.total, p.cost.budget);
+            return {
+              plantId: p.plant.id,
+              name: p.plant.name,
+              location: p.plant.location,
+              value: v,
+              formatted: `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`,
+              meta: `${fmtINR(p.cost.total)} · ${fmtINR(p.cost.budget)} plan`,
+              trend: totalTrend.map((d) => d[p.plant.id] as number),
+            };
+          })}
         />
       </div>
 
@@ -440,23 +490,23 @@ function SinglePlantView({
         <KpiCard
           label="Energy"
           value={fmtINR(scope.energy)}
-          accent={varianceAccent(variancePct(scope.energy, scope.budget * 0.16))}
+          accent={varianceAccent(variancePct(scope.energy, scope.budget * CAT_MIX.energy))}
           icon={<Zap className="size-4" />}
-          hint={<CostHint target={fmtINR(scope.budget * 0.16)} current={scope.energy} prev={scopePrev.energy} />}
+          hint={<CostHint target={fmtINR(scope.budget * CAT_MIX.energy)} current={scope.energy} prev={scopePrev.energy} />}
         />
         <KpiCard
           label="Material"
           value={fmtINR(scope.material)}
-          accent={varianceAccent(variancePct(scope.material, scope.budget * 0.58))}
+          accent={varianceAccent(variancePct(scope.material, scope.budget * CAT_MIX.material))}
           icon={<Boxes className="size-4" />}
-          hint={<CostHint target={fmtINR(scope.budget * 0.58)} current={scope.material} prev={scopePrev.material} />}
+          hint={<CostHint target={fmtINR(scope.budget * CAT_MIX.material)} current={scope.material} prev={scopePrev.material} />}
         />
         <KpiCard
           label="Labor"
           value={fmtINR(scope.labor)}
-          accent={varianceAccent(variancePct(scope.labor, scope.budget * 0.18))}
+          accent={varianceAccent(variancePct(scope.labor, scope.budget * CAT_MIX.labor))}
           icon={<Users className="size-4" />}
-          hint={<CostHint target={fmtINR(scope.budget * 0.18)} current={scope.labor} prev={scopePrev.labor} />}
+          hint={<CostHint target={fmtINR(scope.budget * CAT_MIX.labor)} current={scope.labor} prev={scopePrev.labor} />}
         />
         <KpiCard
           label="Cost / Unit"
@@ -634,65 +684,11 @@ function CostAnalysisTab({
 
 function CostRecommendationsTab({ plantId }: { plantId?: string }) {
   const scope = plantId ? plantById(plantId)?.name : "All Plants";
-  const recs = [
-    { priority: "high", category: "Material", title: "Negotiate masala spice rate · Pune supplier",
-      body: "Spot price drifted +6% in 30d while contract anchors at 2024 rate. Renegotiation could unlock 4–5% material savings.",
-      impact: "₹3.4 L / mo" },
-    { priority: "high", category: "Energy", title: "Power-factor correction · Pune & Nashik",
-      body: "Avg PF 0.86 vs ≥0.95 target. ₹42K/mo APFC penalty + 2.1% line losses. Capacitor bank rebalance — 7-month payback.",
-      impact: "₹1.8 L / mo" },
-    { priority: "med", category: "Labor", title: "Overtime reduction · Pune masala packer",
-      body: "OT hours +18% MoM driven by Masala Line 2 cartoner downtime. Address root-cause downtime to save labor cost.",
-      impact: "₹95 K / mo" },
-    { priority: "med", category: "Energy", title: "Compressed-air leak audit · group-wide",
-      body: "Baseline drift +9%/14d across 4 plants. Ultrasonic survey + tag-out 80+ leaks.",
-      impact: "₹2.1 L / mo" },
-    { priority: "med", category: "Material", title: "Switch to consolidated film supplier",
-      body: "Single-source agreement on flexible packaging film. Volume discount 3–4%, plus ₹40K/mo freight saved.",
-      impact: "₹1.2 L / mo" },
-    { priority: "low", category: "Overhead", title: "Recover MEIS / RoDTEP export incentives",
-      body: "April–May filings pending for Bangalore juice exports. Estimated incentive recovery.",
-      impact: "₹65 K · one-off" },
-  ];
-
-  const tone = (p: string) =>
-    p === "high" ? "bg-status-down/15 text-status-down border-status-down/40"
-    : p === "med"  ? "bg-status-warning/15 text-status-warning border-status-warning/40"
-    : "bg-status-running/15 text-status-running border-status-running/40";
-
   return (
-    <Card className="bg-surface">
-      <CardHeader className="pb-2">
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-sm">Top Cost-saving Recommendations · {scope}</CardTitle>
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">{recs.length} actions</span>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        {recs.map((r, i) => (
-          <div key={i} className="rounded-md border border-border bg-card p-3 flex items-start gap-3 hover:border-primary/40 transition">
-            <span className="size-8 rounded-md grid place-items-center bg-primary/10 text-primary shrink-0">
-              <Lightbulb className="size-4" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center flex-wrap gap-2 mb-1">
-                <Badge className={cn("rounded-full border text-[10px] uppercase tracking-wider", tone(r.priority))} variant="outline">{r.priority}</Badge>
-                <Badge variant="outline" className="rounded-full text-[10px] uppercase tracking-wider">{r.category}</Badge>
-                <span className="text-[10px] text-muted-foreground inline-flex items-center gap-1"><Clock className="size-3" /> open</span>
-              </div>
-              <div className="text-sm font-medium leading-tight">{r.title}</div>
-              <div className="text-xs text-muted-foreground mt-0.5 leading-snug">{r.body}</div>
-            </div>
-            <div className="text-right shrink-0">
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Impact</div>
-              <div className="num text-sm font-semibold text-status-running">{r.impact}</div>
-            </div>
-          </div>
-        ))}
-        <div className="text-[11px] text-muted-foreground flex items-center gap-1 pt-2">
-          <AlertTriangle className="size-3" /> Recommendations refresh daily based on current cost trends.
-        </div>
-      </CardContent>
-    </Card>
+    <RecommendationsTable
+      title={`Top Cost-saving Recommendations · ${scope}`}
+      rows={COST_RECS}
+      plantId={plantId}
+    />
   );
 }

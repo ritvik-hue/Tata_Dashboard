@@ -10,6 +10,16 @@ export interface LineKpi {
   value: string;
   tone?: LineKpiTone;
 }
+/** Override what the Output bar at the bottom of each line card shows.
+ *  Default uses outputNow / outputTarget for the line. The Quality dashboard,
+ *  for instance, passes Passed / Produced via this hook so the bar reconciles
+ *  with its FPY-driven headline. */
+export interface LineOutput {
+  now: number;
+  target: number;
+  /** Label rendered to the left of the now/target text. Defaults to "Output". */
+  label?: string;
+}
 
 /**
  * Line carousel — mirrors the rich card style used on the Production live tab.
@@ -23,6 +33,7 @@ export function LineCarousel({
   value,
   onChange,
   kpiFor,
+  outputFor,
   showOutput = true,
   showBpr = false,
 }: {
@@ -30,6 +41,8 @@ export function LineCarousel({
   value: string | undefined;
   onChange: (lineId: string | undefined) => void;
   kpiFor?: (line: ProdLine) => LineKpi;
+  /** Override the Output bar (e.g. Quality shows Passed / Produced). */
+  outputFor?: (line: ProdLine) => LineOutput;
   /** Hide the output / target progress bar (e.g. Safety dashboard). */
   showOutput?: boolean;
   /** Show the BPR Timeline button. Off by default — only Production opts in. */
@@ -59,6 +72,7 @@ export function LineCarousel({
           key={l.id}
           line={l}
           kpi={getKpi(l)}
+          output={outputFor?.(l)}
           selected={value === l.id}
           onClick={() => onChange(l.id)}
           showOutput={showOutput}
@@ -109,9 +123,9 @@ function AllLinesCard({
 }
 
 function LineCard({
-  line, kpi, selected, onClick, showOutput = true, showBpr = false,
+  line, kpi, output, selected, onClick, showOutput = true, showBpr = false,
 }: {
-  line: ProdLine; kpi: LineKpi; selected: boolean; onClick: () => void;
+  line: ProdLine; kpi: LineKpi; output?: LineOutput; selected: boolean; onClick: () => void;
   showOutput?: boolean; showBpr?: boolean;
 }) {
   const statusMap: Record<ProdLine["status"], { label: string; cls: string }> = {
@@ -123,7 +137,10 @@ function LineCard({
   };
   const s = statusMap[line.status];
   const realPlantId = PLANTS.find((p) => p.name === line.plant)?.id;
-  const attain = line.outputTarget > 0 ? Math.min(1, line.outputNow / line.outputTarget) : 0;
+  const outNow = output?.now ?? line.outputNow;
+  const outTarget = output?.target ?? line.outputTarget;
+  const outLabel = output?.label ?? "Output";
+  const attain = outTarget > 0 ? Math.min(1, outNow / outTarget) : 0;
   const attainPct = Math.round(attain * 100);
   const barTone =
     attain >= 0.85 ? "bg-status-running"
@@ -155,8 +172,8 @@ function LineCard({
       {showOutput && (
         <div className="mt-3">
           <div className="flex items-baseline justify-between text-[10px] text-muted-foreground">
-            <span className="uppercase tracking-wider">Output</span>
-            <span className="num tabular-nums">{line.outputNow.toLocaleString()} / {line.outputTarget.toLocaleString()}</span>
+            <span className="uppercase tracking-wider">{outLabel}</span>
+            <span className="num tabular-nums">{outNow.toLocaleString()} / {outTarget.toLocaleString()}</span>
           </div>
           <div className="mt-1 h-1.5 rounded-full bg-muted/40 overflow-hidden">
             <div className={cn("h-full rounded-full transition-all", barTone)} style={{ width: `${attainPct}%` }} />

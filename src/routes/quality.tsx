@@ -4,8 +4,9 @@ import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  PLANTS, LINES, MACHINES, REJECTION_EVENTS, PLAN, lineById, plantById, plantTrend,
+  PLANTS, LINES, MACHINES, REJECTION_EVENTS, lineById, plantById, plantTrend,
 } from "@/lib/mock-data";
+import { PROD_LINES } from "@/data/production";
 import {
   ResponsiveContainer, Tooltip,
   PieChart, Pie, Cell, Legend,
@@ -18,7 +19,8 @@ import { PlantSelector } from "@/components/PlantSelector";
 import { LineCarousel } from "@/components/LineCarousel";
 import { KpiCard } from "@/components/KpiCard";
 import { QualityAnalysisTab } from "@/components/QualityAnalysis";
-import { QualityRecommendationsTab } from "@/components/QualityRecommendations";
+import { RecommendationsTable } from "@/components/RecommendationsTable";
+import { QUALITY_RECS } from "@/data/recommendations";
 import { DateRangePicker, DEFAULT_RANGE, type DateRange } from "@/components/DateRangePicker";
 
 const qualitySearch = z.object({ plant: z.string().optional(), line: z.string().optional() });
@@ -69,11 +71,41 @@ function QualityPage() {
         </TabsContent>
 
         <TabsContent value="recommend" className="mt-4">
-          <QualityRecommendationsTab />
+          <RecommendationsTable
+            title={`Top Quality Recommendations · ${plantId ? plantById(plantId)?.name : "All Plants"}`}
+            rows={QUALITY_RECS}
+            plantId={plantId}
+          />
         </TabsContent>
       </Tabs>
     </div>
   );
+}
+
+/**
+ * Canonical produced quantity for a set of lines — sum of PROD_LINES.outputNow,
+ * which is the same number the line-card "Output" bar displays. Using the same
+ * source everywhere keeps the line cards, headline KPIs and pie chart in sync.
+ */
+function producedForLines(lineIds: Iterable<string>): number {
+  const set = lineIds instanceof Set ? lineIds : new Set(lineIds);
+  return PROD_LINES.filter((l) => set.has(l.id)).reduce((s, l) => s + l.outputNow, 0);
+}
+
+/**
+ * Derive {produced, passed, rejected} for an in-scope line set so the math
+ * always reconciles with the line cards and the FPY % shown.
+ *
+ *   produced = Σ PROD_LINES.outputNow (in scope)
+ *   passed   = round(produced × FPY / 100)
+ *   rejected = produced − passed
+ */
+function qualityBreakdown(lineIds: string[], fpyPct: number) {
+  const fpyRatio = Math.max(0, Math.min(1, fpyPct / 100));
+  const produced = producedForLines(lineIds);
+  const passed = Math.round(produced * fpyRatio);
+  const rejected = Math.max(0, produced - passed);
+  return { produced, passed, rejected };
 }
 
 /* ─── All Plants — quality comparison ─── */
@@ -106,13 +138,12 @@ function AllPlantsLive({ onPickPlant }: { onPickPlant: (id: string) => void }) {
   }, []);
 
   const groupFPY = rows.reduce((s, r) => s + r.fpy, 0) / rows.length;
-  const totalRejects = rows.reduce((s, r) => s + r.rejects, 0);
   const totalScrap = rows.reduce((s, r) => s + r.scrap, 0);
   const totalRework = rows.reduce((s, r) => s + r.rework, 0);
-  const totalProduced = PLAN
-    .filter((pl) => pl.status === "active" || pl.status === "completed")
-    .reduce((s, pl) => s + pl.actualQty, 0);
-  const totalPassed = Math.max(0, totalProduced - totalRejects);
+  // Canonical produced = sum of every line's outputNow (same source as the
+  // line-card Output bars). Passed/rejected derive from this so everything ties.
+  const { produced: totalProduced, passed: totalPassed, rejected: totalRejects } =
+    qualityBreakdown(LINES.map((l) => l.id), groupFPY);
 
   const fpyTrend = useMemo(() => {
     const baseline: Record<string, number> = {};
@@ -300,15 +331,26 @@ function SinglePlantLive({ plantId }: { plantId: string }) {
     };
   }, [plantId, lineId]);
 
-  const totals = rejEvents.reduce((acc, e) => { acc[e.category] += e.qty; return acc; }, { scrap: 0, rework: 0 });
-  const totalRej = totals.scrap + totals.rework;
+  // Canonical FPY (%) for the scope — declared first so the breakdown below uses it.
+  const running = machines.filter((m) => m.status !== "idle" && m.status !== "down");
+  const fpy = running.length ? (running.reduce((s, m) => s + m.quality, 0) / running.length) * 100 : 0;
+
+  const eventTotals = rejEvents.reduce((acc, e) => { acc[e.category] += e.qty; return acc; }, { scrap: 0, rework: 0 });
   const activeLineIds = lineId
-    ? new Set([lineId])
-    : new Set(LINES.filter((l) => l.plantId === plantId).map((l) => l.id));
-  const totalProduced = PLAN
-    .filter((pl) => activeLineIds.has(pl.lineId) && (pl.status === "active" || pl.status === "completed"))
-    .reduce((s, pl) => s + pl.actualQty, 0);
-  const totalPassed = Math.max(0, totalProduced - totalRej);
+    ? [lineId]
+    : LINES.filter((l) => l.plantId === plantId).map((l) => l.id);
+  // Canonical produced = sum of line-card outputNow for the in-scope lines.
+  // This makes the headline reconcile with the Output bars exactly.
+  const { produced: totalProduced, passed: totalPassed, rejected: totalRej } =
+    qualityBreakdown(activeLineIds, fpy);
+  // Preserve scrap/rework proportion from the logged events when we have them;
+  // otherwise default to a 50/50 split.
+  const eventRej = eventTotals.scrap + eventTotals.rework;
+  const scrapShare = eventRej > 0 ? eventTotals.scrap / eventRej : 0.5;
+  const totals = {
+    scrap: Math.round(totalRej * scrapShare),
+    rework: totalRej - Math.round(totalRej * scrapShare),
+  };
 
   const pieData = [
     { name: "Passed", value: totalPassed,  color: "var(--status-running)" },
@@ -317,9 +359,6 @@ function SinglePlantLive({ plantId }: { plantId: string }) {
   ];
   const perMachine: Record<string, number> = {};
   rejEvents.forEach((e) => { perMachine[e.machineId] = (perMachine[e.machineId] ?? 0) + e.qty; });
-
-  const running = machines.filter((m) => m.status !== "idle" && m.status !== "down");
-  const fpy = running.length ? (running.reduce((s, m) => s + m.quality, 0) / running.length) * 100 : 0;
 
   return (
     <>
@@ -332,6 +371,11 @@ function SinglePlantLive({ plantId }: { plantId: string }) {
           value: `${(l.quality * 100).toFixed(1)}%`,
           tone: l.quality >= 0.97 ? "green" : l.quality >= 0.95 ? "amber" : "red",
         })}
+        outputFor={(l) => {
+          const produced = l.outputNow;
+          const passed = Math.round(produced * l.quality);
+          return { now: passed, target: produced, label: "Passed" };
+        }}
       />
 
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
