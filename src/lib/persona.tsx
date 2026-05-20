@@ -16,7 +16,7 @@ export const PERSONAS: Record<Persona, PersonaConfig> = {
     defaultRoute: "/cxo",
     allowed: new Set([
       "/cxo", "/", "/planning", "/downtime", "/rejection", "/bpr",
-      "/production", "/quality", "/maintenance", "/sustainability", "/safety",
+      "/production", "/quality", "/maintenance", "/cost", "/sustainability", "/safety",
     ]),
   },
   "plant-head": {
@@ -25,7 +25,7 @@ export const PERSONAS: Record<Persona, PersonaConfig> = {
     defaultRoute: "/",
     allowed: new Set([
       "/", "/planning", "/downtime", "/rejection", "/bpr",
-      "/production", "/quality", "/maintenance", "/sustainability", "/safety",
+      "/production", "/quality", "/maintenance", "/cost", "/sustainability", "/safety",
     ]),
   },
   supervisor: {

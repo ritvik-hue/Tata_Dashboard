@@ -344,7 +344,7 @@ function SinglePlantLive({ plantId }: { plantId: string }) {
         <Card className="bg-surface lg:col-span-2">
           <CardHeader className="pb-2"><CardTitle className="text-sm">Machine-wise Rejection · Today</CardTitle></CardHeader>
           <CardContent>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
               {machines.map((m) => {
                 const qty = perMachine[m.id] ?? 0;
                 const tone = qty > 20 ? "border-status-down/50 bg-status-down/5" : qty > 0 ? "border-status-warning/40 bg-status-warning/5" : "border-border bg-card";
@@ -353,13 +353,13 @@ function SinglePlantLive({ plantId }: { plantId: string }) {
                     key={m.id}
                     to="/rejection"
                     search={{ plant: plantId, line: m.lineId, machine: m.id }}
-                    title={`Log rejection · ${m.name}`}
-                    className={`block rounded-md border p-3 hover:border-primary/60 transition cursor-pointer ${tone}`}
+                    title={`${lineById(m.lineId)?.name} · ${m.name}`}
+                    className={`block rounded-md border px-2 py-2 hover:border-primary/60 transition cursor-pointer ${tone}`}
                   >
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground truncate">{lineById(m.lineId)?.name}</div>
-                    <div className="text-sm font-medium leading-tight truncate">{m.name}</div>
-                    <div className="num text-2xl font-semibold mt-2">{qty}</div>
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground">units rejected</div>
+                    <div className="text-[9px] uppercase tracking-wider text-muted-foreground truncate">{lineById(m.lineId)?.name}</div>
+                    <div className="text-xs font-medium leading-tight truncate">{m.name}</div>
+                    <div className="num text-lg font-semibold mt-1 leading-none">{qty}</div>
+                    <div className="text-[9px] uppercase tracking-wider text-muted-foreground">rejected</div>
                   </Link>
                 );
               })}

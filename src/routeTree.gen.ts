@@ -18,6 +18,7 @@ import { Route as PlanningRouteImport } from './routes/planning'
 import { Route as MaintenanceRouteImport } from './routes/maintenance'
 import { Route as DowntimeRouteImport } from './routes/downtime'
 import { Route as CxoRouteImport } from './routes/cxo'
+import { Route as CostRouteImport } from './routes/cost'
 import { Route as BprRouteImport } from './routes/bpr'
 import { Route as IndexRouteImport } from './routes/index'
 
@@ -66,6 +67,11 @@ const CxoRoute = CxoRouteImport.update({
   path: '/cxo',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CostRoute = CostRouteImport.update({
+  id: '/cost',
+  path: '/cost',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BprRoute = BprRouteImport.update({
   id: '/bpr',
   path: '/bpr',
@@ -80,6 +86,7 @@ const IndexRoute = IndexRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/bpr': typeof BprRoute
+  '/cost': typeof CostRoute
   '/cxo': typeof CxoRoute
   '/downtime': typeof DowntimeRoute
   '/maintenance': typeof MaintenanceRoute
@@ -93,6 +100,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/bpr': typeof BprRoute
+  '/cost': typeof CostRoute
   '/cxo': typeof CxoRoute
   '/downtime': typeof DowntimeRoute
   '/maintenance': typeof MaintenanceRoute
@@ -107,6 +115,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/bpr': typeof BprRoute
+  '/cost': typeof CostRoute
   '/cxo': typeof CxoRoute
   '/downtime': typeof DowntimeRoute
   '/maintenance': typeof MaintenanceRoute
@@ -122,6 +131,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/bpr'
+    | '/cost'
     | '/cxo'
     | '/downtime'
     | '/maintenance'
@@ -135,6 +145,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/bpr'
+    | '/cost'
     | '/cxo'
     | '/downtime'
     | '/maintenance'
@@ -148,6 +159,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/bpr'
+    | '/cost'
     | '/cxo'
     | '/downtime'
     | '/maintenance'
@@ -162,6 +174,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BprRoute: typeof BprRoute
+  CostRoute: typeof CostRoute
   CxoRoute: typeof CxoRoute
   DowntimeRoute: typeof DowntimeRoute
   MaintenanceRoute: typeof MaintenanceRoute
@@ -238,6 +251,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CxoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cost': {
+      id: '/cost'
+      path: '/cost'
+      fullPath: '/cost'
+      preLoaderRoute: typeof CostRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/bpr': {
       id: '/bpr'
       path: '/bpr'
@@ -258,6 +278,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BprRoute: BprRoute,
+  CostRoute: CostRoute,
   CxoRoute: CxoRoute,
   DowntimeRoute: DowntimeRoute,
   MaintenanceRoute: MaintenanceRoute,

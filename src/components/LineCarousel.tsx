@@ -23,11 +23,17 @@ export function LineCarousel({
   value,
   onChange,
   kpiFor,
+  showOutput = true,
+  showBpr = true,
 }: {
   plantId: string;
   value: string | undefined;
   onChange: (lineId: string | undefined) => void;
   kpiFor?: (line: ProdLine) => LineKpi;
+  /** Hide the output / target progress bar (e.g. Safety dashboard). */
+  showOutput?: boolean;
+  /** Hide the BPR Timeline button (e.g. Safety dashboard). */
+  showBpr?: boolean;
 }) {
   const plant = plantById(plantId);
   const lines = PROD_LINES.filter((l) => l.plant === plant?.name);
@@ -55,6 +61,8 @@ export function LineCarousel({
           kpi={getKpi(l)}
           selected={value === l.id}
           onClick={() => onChange(l.id)}
+          showOutput={showOutput}
+          showBpr={showBpr}
         />
       ))}
     </div>
@@ -100,7 +108,12 @@ function AllLinesCard({
   );
 }
 
-function LineCard({ line, kpi, selected, onClick }: { line: ProdLine; kpi: LineKpi; selected: boolean; onClick: () => void }) {
+function LineCard({
+  line, kpi, selected, onClick, showOutput = true, showBpr = true,
+}: {
+  line: ProdLine; kpi: LineKpi; selected: boolean; onClick: () => void;
+  showOutput?: boolean; showBpr?: boolean;
+}) {
   const statusMap: Record<ProdLine["status"], { label: string; cls: string }> = {
     running:    { label: "Running",    cls: "text-status-running bg-status-running/10 border-status-running/30" },
     slow:       { label: "Slow",       cls: "text-status-warning bg-status-warning/10 border-status-warning/30" },
@@ -139,22 +152,24 @@ function LineCard({ line, kpi, selected, onClick }: { line: ProdLine; kpi: LineK
         <div className={cn("num text-3xl font-semibold leading-none", TONE_CLASS[kpi.tone ?? "primary"])}>{kpi.value}</div>
         <div className="text-[10px] uppercase tracking-wider text-muted-foreground mt-1">{kpi.label}</div>
       </div>
-      <div className="mt-3">
-        <div className="flex items-baseline justify-between text-[10px] text-muted-foreground">
-          <span className="uppercase tracking-wider">Output</span>
-          <span className="num tabular-nums">{line.outputNow.toLocaleString()} / {line.outputTarget.toLocaleString()}</span>
+      {showOutput && (
+        <div className="mt-3">
+          <div className="flex items-baseline justify-between text-[10px] text-muted-foreground">
+            <span className="uppercase tracking-wider">Output</span>
+            <span className="num tabular-nums">{line.outputNow.toLocaleString()} / {line.outputTarget.toLocaleString()}</span>
+          </div>
+          <div className="mt-1 h-1.5 rounded-full bg-muted/40 overflow-hidden">
+            <div className={cn("h-full rounded-full transition-all", barTone)} style={{ width: `${attainPct}%` }} />
+          </div>
         </div>
-        <div className="mt-1 h-1.5 rounded-full bg-muted/40 overflow-hidden">
-          <div className={cn("h-full rounded-full transition-all", barTone)} style={{ width: `${attainPct}%` }} />
-        </div>
-      </div>
-      {realPlantId && (
+      )}
+      {showBpr && realPlantId && (
         <Link
           to="/bpr"
           search={{ plant: realPlantId, line: line.id }}
           onClick={(e) => e.stopPropagation()}
           title={`Open BPR Timeline · ${line.name}`}
-          className="mt-3 inline-flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition"
+          className="mt-3 inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[10px] font-medium text-muted-foreground hover:text-foreground hover:border-primary/50 transition"
         >
           BPR Timeline <ArrowRight className="size-3" />
         </Link>

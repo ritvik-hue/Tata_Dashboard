@@ -1,7 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard, Calendar, AlertTriangle, XOctagon, GitBranch,
-  Activity, ShieldCheck, Wrench, Factory, Briefcase, Leaf, Shield,
+  Activity, ShieldCheck, Wrench, Factory, Briefcase, Leaf, Shield, IndianRupee,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePersona, PERSONAS } from "@/lib/persona";
@@ -19,6 +19,7 @@ const NAV: NavItem[] = [
   { to: "/production", label: "Production", icon: Activity },
   { to: "/quality", label: "Quality", icon: ShieldCheck },
   { to: "/maintenance", label: "Maintenance", icon: Wrench },
+  { to: "/cost", label: "Cost", icon: IndianRupee },
   { to: "/sustainability", label: "Sustainability", icon: Leaf },
   { to: "/safety", label: "Safety", icon: Shield },
   { section: "BPR" },

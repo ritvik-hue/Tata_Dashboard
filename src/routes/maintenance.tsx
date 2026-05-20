@@ -6,8 +6,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ChevronRight, Zap, Package, AlertTriangle, Gauge, Droplet, Activity, Calendar } from "lucide-react";
-import { PLANTS, LINES, MACHINES, lineById, plantById, plantTrend } from "@/lib/mock-data";
+import { ChevronRight, AlertTriangle, Gauge, Activity, Calendar, Timer, Wrench } from "lucide-react";
+import { PLANTS, LINES, MACHINES, lineById, plantById, plantTrend, DOWNTIME_EVENTS } from "@/lib/mock-data";
 import { PlantTrendChart } from "@/components/PlantTrendChart";
 import { PlantRanking } from "@/components/PlantRanking";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 const maintenanceSearch = z.object({ plant: z.string().optional(), line: z.string().optional() });
 
 export const Route = createFileRoute("/maintenance")({
-  head: () => ({ meta: [{ title: "Maintenance & EMS — FMCG MES" }] }),
+  head: () => ({ meta: [{ title: "Maintenance — FMCG MES" }] }),
   validateSearch: maintenanceSearch,
   component: MaintenancePage,
 });
@@ -38,36 +38,37 @@ function hash(s: string) {
 const r = (seed: string, lo: number, hi: number) => lo + hash(seed) * (hi - lo);
 
 type Kpi = {
-  kwh: number;          // Total energy consumption
-  production: number;   // units
-  rejection: number;    // units
-  wasted: number;       // kWh wasted (idle + rejection energy)
-  sec: number;          // kWh / unit
-  water: number;        // kL
-  pf: number;           // power factor 0..1
+  availability: number;  // 0..1
+  downtimeMin: number;   // total minutes (current month)
+  events: number;        // total downtime events
+  openEvents: number;    // currently open
+  mttr: number;          // mean time to repair (min)
+  mtbf: number;          // mean time between failures (hr)
 };
 
+const SHIFT_MIN_MONTH = 480 * 30; // 8hr × 30d baseline window
+
 function machineKpi(machineId: string): Kpi {
-  const kwh = +r(machineId + "k", 80, 360).toFixed(0);
-  const production = +r(machineId + "p", 8000, 62000).toFixed(0);
-  const rejection = +r(machineId + "r", 50, 1200).toFixed(0);
-  const wasted = +(kwh * r(machineId + "w", 0.04, 0.18)).toFixed(0);
-  const sec = +(kwh * 1000 / production).toFixed(2);
-  const water = +r(machineId + "wa", 0.4, 6.5).toFixed(2);
-  const pf = +r(machineId + "pf", 0.55, 0.97).toFixed(2);
-  return { kwh, production, rejection, wasted, sec, water, pf };
+  const availability = +r(machineId + "av", 0.72, 0.98).toFixed(3);
+  const downtimeMin = Math.round((1 - availability) * SHIFT_MIN_MONTH);
+  const events = Math.max(1, Math.round(r(machineId + "ev", 2, 18)));
+  const openEvents = Math.round(r(machineId + "op", 0, 1.49)); // 0 or 1
+  const mttr = events > 0 ? +(downtimeMin / events).toFixed(1) : 0;
+  const upMin = SHIFT_MIN_MONTH - downtimeMin;
+  const mtbf = events > 0 ? +(upMin / 60 / events).toFixed(1) : 0;
+  return { availability, downtimeMin, events, openEvents, mttr, mtbf };
 }
 
 function aggregateKpi(kpis: Kpi[]): Kpi {
-  if (!kpis.length) return { kwh: 0, production: 0, rejection: 0, wasted: 0, sec: 0, water: 0, pf: 0 };
-  const kwh = kpis.reduce((s, k) => s + k.kwh, 0);
-  const production = kpis.reduce((s, k) => s + k.production, 0);
-  const rejection = kpis.reduce((s, k) => s + k.rejection, 0);
-  const wasted = kpis.reduce((s, k) => s + k.wasted, 0);
-  const water = +kpis.reduce((s, k) => s + k.water, 0).toFixed(2);
-  const sec = production ? +(kwh * 1000 / production).toFixed(2) : 0;
-  const pf = +(kpis.reduce((s, k) => s + k.pf * k.kwh, 0) / (kwh || 1)).toFixed(2);
-  return { kwh, production, rejection, wasted, sec, water, pf };
+  if (!kpis.length) return { availability: 0, downtimeMin: 0, events: 0, openEvents: 0, mttr: 0, mtbf: 0 };
+  const downtimeMin = kpis.reduce((s, k) => s + k.downtimeMin, 0);
+  const events = kpis.reduce((s, k) => s + k.events, 0);
+  const openEvents = kpis.reduce((s, k) => s + k.openEvents, 0);
+  const availability = +(kpis.reduce((s, k) => s + k.availability, 0) / kpis.length).toFixed(3);
+  const mttr = events > 0 ? +(downtimeMin / events).toFixed(1) : 0;
+  const totalUp = kpis.length * SHIFT_MIN_MONTH - downtimeMin;
+  const mtbf = events > 0 ? +(totalUp / 60 / events).toFixed(1) : 0;
+  return { availability, downtimeMin, events, openEvents, mttr, mtbf };
 }
 
 // Build hierarchy
@@ -148,14 +149,33 @@ function MaintenancePage() {
     setOpen((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   const totals = useMemo(() => aggregateKpi(tree.map((p) => p.kpi)), [tree]);
-  const totalKwhAll = totals.kwh || 1;
+  const totalDowntimeAll = totals.downtimeMin || 1;
 
-  // Per-line SEC map for the LineCarousel KPI badge
-  const lineSecMap = useMemo(() => {
+  // Per-line availability map for the LineCarousel KPI badge
+  const lineAvailMap = useMemo(() => {
     const map: Record<string, number> = {};
-    fullTree.forEach((p) => p.children.forEach((l) => { map[l.id] = l.kpi.sec; }));
+    fullTree.forEach((p) => p.children.forEach((l) => { map[l.id] = l.kpi.availability; }));
     return map;
   }, [fullTree]);
+
+  // Downtime Pareto — group DOWNTIME_EVENTS by reason within the current scope
+  const downtimePareto = useMemo(() => {
+    const inScope = (mid: string) => {
+      const m = MACHINES.find((mm) => mm.id === mid);
+      if (!m) return false;
+      if (lineId) return m.lineId === lineId;
+      if (plantId) return LINES.find((l) => l.id === m.lineId)?.plantId === plantId;
+      return true;
+    };
+    const buckets: Record<string, number> = {};
+    DOWNTIME_EVENTS.filter((d) => inScope(d.machineId)).forEach((d) => {
+      const k = d.reason ?? d.category ?? "Unassigned";
+      buckets[k] = (buckets[k] ?? 0) + d.duration;
+    });
+    return Object.entries(buckets)
+      .map(([reason, minutes]) => ({ reason, minutes }))
+      .sort((a, b) => b.minutes - a.minutes);
+  }, [plantId, lineId]);
 
   if (loading) return <PageSkeleton kpis={4} rows={6} />;
 
@@ -163,7 +183,7 @@ function MaintenancePage() {
     <div className="p-6 space-y-4">
       {/* Row 1 — title + plant filter */}
       <div className="flex items-center gap-3 flex-wrap">
-        <h1 className="text-xl font-semibold tracking-tight">Maintenance & EMS</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Maintenance</h1>
         <PlantSelector value={plantId} onChange={setPlant} label="" />
       </div>
 
@@ -200,26 +220,56 @@ function MaintenancePage() {
               value={lineId}
               onChange={setLineId}
               kpiFor={(l) => {
-                const sec = lineSecMap[l.id] ?? 0;
+                const av = lineAvailMap[l.id] ?? 0;
                 return {
-                  label: "SEC · Wh/u",
-                  value: sec.toFixed(1),
-                  tone: sec < 10 ? "green" : sec < 20 ? "amber" : "red",
+                  label: "Availability",
+                  value: `${(av * 100).toFixed(1)}%`,
+                  tone: av >= 0.9 ? "green" : av >= 0.8 ? "amber" : "red",
                 };
               }}
             />
           )}
 
-          {/* Top KPI cards */}
+          {/* Top KPI cards — availability & downtime focus */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <Stat label="Total Energy Consumption" value={totals.kwh.toLocaleString()} unit="kWh" delta={-42.5} icon={<Zap className="size-4" />} tone="primary" />
-            <Stat label="Weighted Avg Power Factor" value={totals.pf.toFixed(2)} unit={`Target ≥ 0.95`} delta={4.5} icon={<Gauge className="size-4" />} tone="success" dot={totals.pf >= 0.95 ? "ok" : totals.pf >= 0.85 ? "warn" : "down"} />
-            <Stat label="Total Production" value={totals.production.toLocaleString()} unit="units" delta={-24.7} icon={<Package className="size-4" />} tone="violet" />
-            <Stat label="Specific Energy Consumption" value={(totals.kwh * 1000 / (totals.production || 1)).toFixed(2)} unit="Wh/Unit" delta={20.7} icon={<Activity className="size-4" />} tone="warning" />
+            <Stat label="Availability" value={`${(totals.availability * 100).toFixed(1)}%`} unit="Target ≥ 85%" delta={2.1} icon={<Gauge className="size-4" />} tone="success" dot={totals.availability >= 0.85 ? "ok" : totals.availability >= 0.75 ? "warn" : "down"} />
+            <Stat label="Total Downtime" value={totals.downtimeMin.toLocaleString()} unit="min · last 30 days" delta={-8.4} icon={<Activity className="size-4" />} tone="warning" />
+            <Stat label="Open Events" value={totals.openEvents.toString()} unit={`of ${totals.events} total`} delta={undefined} icon={<AlertTriangle className="size-4" />} tone="primary" />
+            <Stat label="MTTR · MTBF" value={`${totals.mttr.toFixed(0)} / ${totals.mtbf.toFixed(0)}`} unit="min · hr" delta={-5.2} icon={<Timer className="size-4" />} tone="violet" />
           </div>
 
           {/* All-plants comparison (only when no plant filter) */}
           {!plantId && <PlantComparisonStrip tree={fullTree} onPick={setPlant} />}
+
+          {/* Downtime Pareto */}
+          {downtimePareto.length > 0 && (
+            <Card className="bg-surface">
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm">Downtime Pareto · by reason</CardTitle>
+                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                    {downtimePareto.reduce((s, r) => s + r.minutes, 0)} min total
+                  </span>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={downtimePareto} margin={{ top: 10, right: 12, left: 0, bottom: 60 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                      <XAxis dataKey="reason" interval={0} angle={-30} textAnchor="end" height={60} tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                      <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+                      <Tooltip
+                        contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
+                        formatter={(v: number) => `${v} min`}
+                      />
+                      <Bar dataKey="minutes" fill="var(--chart-fill-amber)" radius={[3, 3, 0, 0]} barSize={28} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Hierarchy table */}
           <Card className="bg-surface">
@@ -229,25 +279,24 @@ function MaintenancePage() {
                   {lineId ? "Machines" : plantId ? "Lines → Machines" : "Plants → Lines → Machines"}
                 </div>
                 <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
-                  <span className="inline-flex items-center gap-1.5">Avg PF</span>
-                  <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-down" /> &lt; 0.85</span>
-                  <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-warning" /> 0.85 – 0.95</span>
-                  <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-running" /> &gt; 0.95</span>
+                  <span className="inline-flex items-center gap-1.5">Availability</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-down" /> &lt; 80%</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-warning" /> 80 – 90%</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-running" /> &gt; 90%</span>
                 </div>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm min-w-[1100px]">
+                <table className="w-full text-sm min-w-[1000px]">
                   <thead className="text-[11px] uppercase tracking-wider text-muted-foreground">
                     <tr className="border-b border-border">
-                      <th className="text-left py-2 font-medium pl-2 w-[24%]">Name</th>
-                      <th className="text-right py-2 font-medium">Total Energy (kWh)</th>
-                      <th className="text-right py-2 font-medium">Production</th>
-                      <th className="text-right py-2 font-medium">Rejection</th>
-                      <th className="text-right py-2 font-medium">Energy Wasted (kWh)</th>
-                      <th className="text-center py-2 font-medium">Avg PF</th>
-                      <th className="text-right py-2 font-medium">SEC (Wh/Unit)</th>
-                      <th className="text-right py-2 font-medium">Water (kL)</th>
-                      <th className="text-right py-2 font-medium pr-2">Energy Contrib. %</th>
+                      <th className="text-left py-2 font-medium pl-2 w-[30%]">Name</th>
+                      <th className="text-center py-2 font-medium">Availability</th>
+                      <th className="text-right py-2 font-medium">Downtime (min)</th>
+                      <th className="text-right py-2 font-medium">Events</th>
+                      <th className="text-right py-2 font-medium">Open</th>
+                      <th className="text-right py-2 font-medium">MTTR (min)</th>
+                      <th className="text-right py-2 font-medium">MTBF (hr)</th>
+                      <th className="text-right py-2 font-medium pr-2">Contribution %</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -263,12 +312,12 @@ function MaintenancePage() {
                             ? tree[0].children
                             : tree;
                       const levelOffset = lineId ? -2 : plantId ? -1 : 0;
-                      const denomKwh =
+                      const denomDt =
                         lineId && tree[0]?.children[0]
-                          ? tree[0].children[0].kpi.kwh || 1
+                          ? tree[0].children[0].kpi.downtimeMin || 1
                           : plantId && tree[0]
-                            ? tree[0].kpi.kwh || 1
-                            : totalKwhAll;
+                            ? tree[0].kpi.downtimeMin || 1
+                            : totalDowntimeAll;
                       return rowsToRender.map((row) => (
                         <RowGroup
                           key={row.id}
@@ -278,7 +327,7 @@ function MaintenancePage() {
                           toggle={toggle}
                           chartFor={chartFor}
                           setChartFor={setChartFor}
-                          totalKwhAll={denomKwh}
+                          totalDowntimeAll={denomDt}
                         />
                       ));
                     })()}
@@ -305,18 +354,16 @@ function MaintenancePage() {
 function PlantComparisonStrip({ tree, onPick }: { tree: Row[]; onPick: (id: string) => void }) {
   const rows = tree.map((p) => ({
     plant: p,
-    sec: p.kpi.production ? +(p.kpi.kwh * 1000 / p.kpi.production).toFixed(1) : 0,
-    kwh: p.kpi.kwh,
-    production: p.kpi.production,
-    wasted: p.kpi.wasted,
-    pf: p.kpi.pf,
-    water: p.kpi.water,
+    availability: p.kpi.availability,
+    downtimeMin: p.kpi.downtimeMin,
+    events: p.kpi.events,
+    mttr: p.kpi.mttr,
   }));
-  const avgSEC = rows.reduce((s, r) => s + r.sec, 0) / rows.length;
-  const secTrend = (() => {
+  const avgAvail = rows.reduce((s, r) => s + r.availability, 0) / rows.length;
+  const availTrend = (() => {
     const baseline: Record<string, number> = {};
-    rows.forEach((r) => { baseline[r.plant.id] = r.sec; });
-    return plantTrend(baseline, { days: 30, variance: 0.08, seed: 53, decimals: 1 });
+    rows.forEach((r) => { baseline[r.plant.id] = r.availability * 100; });
+    return plantTrend(baseline, { days: 30, variance: 0.05, seed: 71, decimals: 1 });
   })();
 
   return (
@@ -324,34 +371,33 @@ function PlantComparisonStrip({ tree, onPick }: { tree: Row[]; onPick: (id: stri
       <Card className="bg-surface lg:col-span-2">
         <CardContent className="pt-4">
           <div className="flex items-center justify-between mb-2">
-            <div className="text-sm font-medium">Specific Energy Consumption · last 30 days · by plant</div>
-            <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Wh / unit · lower = better</span>
+            <div className="text-sm font-medium">Availability · last 30 days · by plant</div>
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground">% · higher = better · target ≥ 85%</span>
           </div>
           <PlantTrendChart
-            data={secTrend}
+            data={availTrend}
             plants={rows.map((r) => ({ id: r.plant.id, name: r.plant.name, code: r.plant.name.replace(" Plant", "") }))}
-            yDomain={["auto", "auto"]}
-            yFormat={(v) => `${Math.round(v)}`}
-            valueFormat={(v) => `${v.toFixed(1)} Wh/unit`}
-            ucl={+(avgSEC * 1.2).toFixed(1)}
-            lcl={+(avgSEC * 0.8).toFixed(1)}
+            yDomain={[60, 100]}
+            yFormat={(v) => `${Math.round(v)}%`}
+            valueFormat={(v) => `${v.toFixed(1)}%`}
+            ucl={95}
+            lcl={75}
             height={240}
           />
         </CardContent>
       </Card>
       <PlantRanking
-        title="Plant Ranking · SEC"
-        hint="most efficient → most energy-hungry"
+        title="Plant Ranking · Availability"
+        hint={`group avg ${(avgAvail * 100).toFixed(1)}%`}
         onPick={onPick}
-        lowerIsBetter
         rows={rows.map((r) => ({
           plantId: r.plant.id,
           name: r.plant.name,
           location: r.plant.subtitle,
-          value: r.sec,
-          formatted: `${r.sec.toFixed(0)} Wh/u`,
-          meta: `PF ${r.pf.toFixed(2)}`,
-          trend: secTrend.map((p) => p[r.plant.id] as number),
+          value: r.availability,
+          formatted: `${(r.availability * 100).toFixed(1)}%`,
+          meta: `${r.downtimeMin} min · ${r.events} events`,
+          trend: availTrend.map((p) => p[r.plant.id] as number),
         }))}
       />
     </div>
@@ -360,14 +406,14 @@ function PlantComparisonStrip({ tree, onPick }: { tree: Row[]; onPick: (id: stri
 
 // ---------- Recursive row renderer ----------
 function RowGroup({
-  row, open, toggle, chartFor, setChartFor, totalKwhAll, levelOffset = 0,
+  row, open, toggle, chartFor, setChartFor, totalDowntimeAll, levelOffset = 0,
 }: {
   row: Row;
   open: Set<string>;
   toggle: (id: string) => void;
   chartFor: string | null;
   setChartFor: (id: string | null) => void;
-  totalKwhAll: number;
+  totalDowntimeAll: number;
   levelOffset?: number;
 }) {
   const navigate = useNavigate();
@@ -444,21 +490,20 @@ function RowGroup({
             )}
           </div>
         </td>
-        <td className="py-2.5 text-right num">{row.kpi.kwh.toLocaleString()}</td>
-        <td className="py-2.5 text-right num">{row.kpi.production.toLocaleString()}</td>
-        <td className="py-2.5 text-right num text-status-down">{row.kpi.rejection.toLocaleString()}</td>
-        <td className="py-2.5 text-right num text-status-warning">{row.kpi.wasted.toLocaleString()}</td>
-        <td className="py-2.5 text-center"><PfPill v={row.kpi.pf} /></td>
-        <td className="py-2.5 text-right num">{row.kpi.sec.toFixed(2)}</td>
-        <td className="py-2.5 text-right num">{row.kpi.water.toFixed(2)}</td>
+        <td className="py-2.5 text-center"><AvailPill v={row.kpi.availability} /></td>
+        <td className="py-2.5 text-right num">{row.kpi.downtimeMin.toLocaleString()}</td>
+        <td className="py-2.5 text-right num">{row.kpi.events}</td>
+        <td className="py-2.5 text-right num">{row.kpi.openEvents > 0 ? <span className="text-status-down">{row.kpi.openEvents}</span> : <span className="text-muted-foreground">—</span>}</td>
+        <td className="py-2.5 text-right num">{row.kpi.mttr.toFixed(0)}</td>
+        <td className="py-2.5 text-right num">{row.kpi.mtbf.toFixed(0)}</td>
         <td className="py-2.5 text-right num pr-2">
-          <ContribCell pct={(row.kpi.kwh / totalKwhAll) * 100} />
+          <ContribCell pct={(row.kpi.downtimeMin / totalDowntimeAll) * 100} />
         </td>
       </tr>
 
       {showChart && (
         <tr>
-          <td colSpan={9} className="bg-muted/20 p-4 border-b border-border/50">
+          <td colSpan={8} className="bg-muted/20 p-4 border-b border-border/50">
             <ExpansionChart row={row} />
           </td>
         </tr>
@@ -473,7 +518,7 @@ function RowGroup({
           toggle={toggle}
           chartFor={chartFor}
           setChartFor={setChartFor}
-          totalKwhAll={totalKwhAll}
+          totalDowntimeAll={totalDowntimeAll}
         />
       ))}
     </>
@@ -481,9 +526,10 @@ function RowGroup({
 }
 
 // ---------- Cells ----------
-function PfPill({ v }: { v: number }) {
-  const tone = v >= 0.95 ? "bg-status-running/15 text-status-running" : v >= 0.85 ? "bg-status-warning/15 text-status-warning" : "bg-status-down/15 text-status-down";
-  return <span className={`inline-flex items-center justify-center min-w-[48px] px-2 py-0.5 rounded-md text-xs font-semibold num ${tone}`}>{v.toFixed(2)}</span>;
+function AvailPill({ v }: { v: number }) {
+  const pct = v * 100;
+  const tone = pct >= 90 ? "bg-status-running/15 text-status-running" : pct >= 80 ? "bg-status-warning/15 text-status-warning" : "bg-status-down/15 text-status-down";
+  return <span className={`inline-flex items-center justify-center min-w-[56px] px-2 py-0.5 rounded-md text-xs font-semibold num ${tone}`}>{pct.toFixed(1)}%</span>;
 }
 
 function ContribCell({ pct }: { pct: number }) {
@@ -657,8 +703,8 @@ function ExpansionChart({ row }: { row: Row }) {
           {row.children.map((c) => (
             <div key={c.id} className="rounded-lg border border-border bg-surface p-3">
               <div className="text-[10px] uppercase tracking-wider text-muted-foreground truncate">{c.name}</div>
-              <div className="num text-lg font-semibold mt-1">{c.kpi.kwh.toLocaleString()} <span className="text-[10px] text-muted-foreground">kWh</span></div>
-              <div className="text-[11px] text-muted-foreground num mt-0.5">SEC {c.kpi.sec.toFixed(1)} · PF {c.kpi.pf.toFixed(2)}</div>
+              <div className="num text-lg font-semibold mt-1">{(c.kpi.availability * 100).toFixed(1)}<span className="text-[10px] text-muted-foreground">%</span></div>
+              <div className="text-[11px] text-muted-foreground num mt-0.5">{c.kpi.downtimeMin} min · {c.kpi.events} ev</div>
             </div>
           ))}
         </div>
@@ -677,49 +723,48 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 // satisfy unused import warning if any
-void lineById; void Droplet; void AlertTriangle;
+void lineById; void AlertTriangle; void Wrench;
 
 /* ─────────────────────────── Analysis tab ─────────────────────────────── */
 
 function MaintenanceAnalysisTab({ plantId, tree }: { plantId?: string; tree: Row[] }) {
   const scope = plantId ? plantById(plantId)?.name : "All Plants";
 
-  // Top energy consumers (flatten tree down to machines if drilled into plant, else lines)
-  const consumers = (plantId
-    ? tree.flatMap((line) => line.children.map((m) => ({ name: `${line.name} · ${m.name}`, kwh: m.kpi.kwh })))
-    : tree.flatMap((p) => p.children.map((l) => ({ name: `${p.name.replace(" Plant", "")} · ${l.name}`, kwh: l.kpi.kwh })))
-  ).sort((a, b) => b.kwh - a.kwh).slice(0, 10);
+  // Top 10 downtime contributors (flatten tree down to machines if drilled into plant, else lines)
+  const offenders = (plantId
+    ? tree.flatMap((line) => line.children.map((m) => ({ name: `${line.name} · ${m.name}`, downtimeMin: m.kpi.downtimeMin })))
+    : tree.flatMap((p) => p.children.map((l) => ({ name: `${p.name.replace(" Plant", "")} · ${l.name}`, downtimeMin: l.kpi.downtimeMin })))
+  ).sort((a, b) => b.downtimeMin - a.downtimeMin).slice(0, 10);
 
-  // 30-day peak demand trend
-  const peakTrend = Array.from({ length: 30 }, (_, i) => ({
+  // 30-day events trend (total open + closed events per day, synthesized)
+  const eventTrend = Array.from({ length: 30 }, (_, i) => ({
     day: `D-${29 - i}`,
-    peak: 720 + Math.round(Math.sin(i / 3) * 35 + Math.cos(i / 5) * 20 + (plantId ? plantId.charCodeAt(1) * 2 : 0)),
+    events: Math.max(0, Math.round(8 + Math.sin(i / 3) * 3 + Math.cos(i / 5) * 2 + (plantId ? (plantId.charCodeAt(1) % 5) : 0))),
   }));
-  const contractLimit = 820;
 
-  // Utility split (HVAC / Compressed Air / Boiler / Production / Lighting)
-  const utilities = [
-    { name: "HVAC",            pct: plantId ? 27 : 24, color: "#00AAFF" },
-    { name: "Compressed Air",  pct: plantId ? 21 : 23, color: "#F1893F" },
-    { name: "Boiler / Steam",  pct: plantId ? 18 : 19, color: "#3CC2C0" },
-    { name: "Production line", pct: plantId ? 26 : 28, color: "#40BEFF" },
-    { name: "Lighting · Misc", pct: plantId ? 8  : 6,  color: "#9F7BE0" },
+  // Category split (mechanical / electrical / process / changeover / no-material)
+  const categories = [
+    { name: "Mechanical",  pct: plantId ? 32 : 30, color: "#F1893F" },
+    { name: "Electrical",  pct: plantId ? 22 : 24, color: "#00AAFF" },
+    { name: "Process",     pct: plantId ? 18 : 19, color: "#3CC2C0" },
+    { name: "Changeover",  pct: plantId ? 16 : 18, color: "#9F7BE0" },
+    { name: "No Material", pct: plantId ? 12 : 9,  color: "#40BEFF" },
   ];
 
   return (
     <>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card className="bg-surface">
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Top 10 Energy Consumers · {scope}</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Top 10 Downtime Contributors · {scope}</CardTitle></CardHeader>
           <CardContent>
             <div className="h-80">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={consumers} layout="vertical" margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
-                  <XAxis type="number" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
-                  <YAxis type="category" dataKey="name" tick={{ fontSize: 9, fill: "var(--muted-foreground)" }} width={170} />
-                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} formatter={(v: number) => `${v.toLocaleString()} kWh`} />
-                  <Bar dataKey="kwh" fill="var(--chart-fill-amber)" radius={[0, 3, 3, 0]} barSize={14} />
+                <BarChart data={offenders} margin={{ top: 10, right: 12, left: 0, bottom: 80 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="name" interval={0} angle={-40} textAnchor="end" height={80} tick={{ fontSize: 9, fill: "var(--muted-foreground)" }} />
+                  <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} formatter={(v: number) => `${v.toLocaleString()} min`} />
+                  <Bar dataKey="downtimeMin" fill="var(--chart-fill-amber)" radius={[3, 3, 0, 0]} barSize={24} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -727,17 +772,16 @@ function MaintenanceAnalysisTab({ plantId, tree }: { plantId?: string; tree: Row
         </Card>
 
         <Card className="bg-surface">
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Peak Demand · 30 days</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Downtime Events · 30 days</CardTitle></CardHeader>
           <CardContent>
             <div className="h-80">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={peakTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <BarChart data={eventTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                   <XAxis dataKey="day" tick={{ fontSize: 9, fill: "var(--muted-foreground)" }} />
                   <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} tickFormatter={(v) => `${v}`} />
-                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} formatter={(v: number) => `${v} kVA`} />
-                  <ReferenceLine y={contractLimit} stroke="var(--status-down)" strokeDasharray="3 3" label={{ value: `contract limit ${contractLimit}`, fontSize: 9, fill: "var(--status-down)", position: "right" }} />
-                  <Bar dataKey="peak" fill="var(--chart-fill-amber)" radius={[3, 3, 0, 0]} barSize={8} />
+                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} formatter={(v: number) => `${v} events`} />
+                  <Bar dataKey="events" fill="var(--chart-fill-amber)" radius={[3, 3, 0, 0]} barSize={8} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -746,9 +790,9 @@ function MaintenanceAnalysisTab({ plantId, tree }: { plantId?: string; tree: Row
       </div>
 
       <Card className="bg-surface">
-        <CardHeader className="pb-2"><CardTitle className="text-sm">Utility Consumption Split · {scope}</CardTitle></CardHeader>
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Downtime by Category · {scope}</CardTitle></CardHeader>
         <CardContent className="space-y-2">
-          {utilities.map((u) => (
+          {categories.map((u) => (
             <div key={u.name} className="flex items-center gap-3">
               <span className="text-xs text-muted-foreground w-36">{u.name}</span>
               <div className="flex-1 h-2.5 rounded bg-muted overflow-hidden">
@@ -769,8 +813,8 @@ function MaintenanceRecommendationsTab({ plantId }: { plantId?: string }) {
   const groupRecs = [
     { priority: "high", title: "Compressed air leak audit · group-wide",       body: "Avg baseline drift +9%/14d across plants · estimated 80+ leaks", impact: "410",   unit: "MWh/yr" },
     { priority: "high", title: "PM overdue · 6 critical machines",             body: "Vacuum pump · 2 carbonators · 3 mills past PM date by 15+ days",  impact: "—",     unit: "" },
-    { priority: "med",  title: "Boiler O₂ trim · combustion tuning",           body: "Flue O₂ averaging 6.2% vs 3–4% target · Pune + Indore + Mumbai",  impact: "180",   unit: "MWh/yr" },
-    { priority: "med",  title: "Power factor correction · Mumbai · Nashik",    body: "PF dipping to 0.86 in evening peaks · penalty exposure ₹42k/mo",  impact: "₹5.0L", unit: "/yr"    },
+    { priority: "med",  title: "Boiler O₂ trim · combustion tuning",           body: "Flue O₂ averaging 6.2% vs 3–4% target · Mumbai + Indore + Pune",  impact: "180",   unit: "MWh/yr" },
+    { priority: "med",  title: "Power factor correction · Pune · Nashik",    body: "PF dipping to 0.86 in evening peaks · penalty exposure ₹42k/mo",  impact: "₹5.0L", unit: "/yr"    },
     { priority: "med",  title: "VFD retrofit · 14 fixed-speed motors",         body: "Identified across blowers and pumps · payback 1.8–2.4 yr",        impact: "560",   unit: "MWh/yr" },
     { priority: "low",  title: "LED retrofit · remaining packaging halls",     body: "Last 4 MH bays · payback 1.4 yr each",                            impact: "88",    unit: "MWh/yr" },
   ] as const;

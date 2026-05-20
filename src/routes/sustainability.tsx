@@ -314,10 +314,10 @@ function DisclosureRow({ icon, label, value, sub, status }: { icon: React.ReactN
 }
 
 const GROUP_PROJECTS = [
-  { name: "Solar PV · Pune phase 2 · 2 MWp",     plant: "Pune",      stage: "Commissioning", payback: "3.8 yr", savings: "1,240",  unit: "MWh/yr" },
+  { name: "Solar PV · Mumbai phase 2 · 2 MWp",     plant: "Mumbai",      stage: "Commissioning", payback: "3.8 yr", savings: "1,240",  unit: "MWh/yr" },
   { name: "Heat recovery · Indore tunnel oven",  plant: "Indore",    stage: "Approved",      payback: "2.4 yr", savings: "680",    unit: "MWh/yr" },
   { name: "ETP upgrade · Bangalore",             plant: "Bangalore", stage: "Construction",  payback: "4.1 yr", savings: "18 kL",  unit: "kL/day"  },
-  { name: "VFD retrofit · Mumbai blender",       plant: "Mumbai",    stage: "Planned",       payback: "1.8 yr", savings: "220",    unit: "MWh/yr" },
+  { name: "VFD retrofit · Pune blender",       plant: "Pune",    stage: "Planned",       payback: "1.8 yr", savings: "220",    unit: "MWh/yr" },
   { name: "PPA · Nashik · 12 MW solar",          plant: "Nashik",    stage: "Proposed",      payback: "5.5 yr", savings: "16,800", unit: "MWh/yr" },
 ];
 
@@ -363,6 +363,7 @@ function SinglePlantView({ plantId }: { plantId: string }) {
         plantId={plantId}
         value={lineId}
         onChange={setLineId}
+        showOutput={false}
         kpiFor={(l) => {
           // Same deterministic per-line variance used by the chart below
           const variance = (((l.id.charCodeAt(l.id.length - 1) - 48) % 7) - 3) * 0.05;
@@ -644,7 +645,7 @@ function SustainabilityRecommendationsTab({ plantId }: { plantId?: string }) {
     const groupRecs = [
       { priority: "high", title: "Approve PPA · Nashik 12 MW solar", body: "Adds 16,800 MWh/yr renewable · pushes group share past 50% target", impact: "16,800", unit: "MWh/yr" },
       { priority: "high", title: "Compressed air leak audit · group-wide", body: "Plants reporting baseline drift averaging +9%/14d · estimated 80+ leaks", impact: "410", unit: "MWh/yr" },
-      { priority: "med",  title: "Boiler O₂ trim · 3 plants",                body: "Flue O₂ averaging 6.2% vs 3-4% target across Pune, Indore, Mumbai",      impact: "180", unit: "MWh/yr" },
+      { priority: "med",  title: "Boiler O₂ trim · 3 plants",                body: "Flue O₂ averaging 6.2% vs 3-4% target across Mumbai, Indore, Pune",      impact: "180", unit: "MWh/yr" },
       { priority: "med",  title: "CIP optimisation programme · all plants",  body: "Final rinse reducible 20% based on conductivity trends",                impact: "620", unit: "kL/yr"  },
       { priority: "low",  title: "LED retrofit · remaining packaging halls", body: "Last 4 MH bays across plants · payback 1.4 yr each",                    impact: "88",  unit: "MWh/yr" },
     ] as const;

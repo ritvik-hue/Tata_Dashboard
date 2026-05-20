@@ -127,8 +127,9 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
         <KpiCard label="Violations · 30d" value={totalViolations.toString()}
           accent={totalViolations <= 15 ? "running" : totalViolations <= 30 ? "warning" : "down"}
           icon={<Shield className="size-4" />} hint="PPE · permit · SOP breaches" />
-        <KpiCard label="LTIFR" value={groupLTIFR.toString()} accent={groupLTIFR < 1.0 ? "running" : "down"}
-          icon={<ShieldCheck className="size-4" />} hint="target <1.0 · 12m rolling" />
+        <KpiCard label="Incidents · 30d" value={rows.reduce((s, r) => s + r.incidents30d, 0).toString()}
+          accent={rows.reduce((s, r) => s + r.incidents30d, 0) <= 5 ? "running" : rows.reduce((s, r) => s + r.incidents30d, 0) <= 15 ? "warning" : "down"}
+          icon={<ShieldCheck className="size-4" />} hint="first-aid + recordable cases" />
         <KpiCard label="Near-miss · 30d" value={totalNear.toString()} accent="running" icon={<AlertTriangle className="size-4" />}
           hint="target ≥30/plant · higher = better" />
         <KpiCard label="PPE Compliance" value={`${avgPPE}%`} accent={avgPPE >= 95 ? "running" : "warning"}
@@ -258,6 +259,7 @@ function SinglePlantView({ plantId }: { plantId: string }) {
         plantId={plantId}
         value={lineId}
         onChange={setLineId}
+        showOutput={false}
         kpiFor={(l) => {
           // Synthesize per-line PPE compliance around the plant baseline
           const seed = l.id.charCodeAt(l.id.length - 1);
@@ -465,7 +467,7 @@ const GROUP_RECS = [
   { priority: "urgent", category: "Predictive",  title: "Heat-stress risk · Indore oven area",       body: "Ambient 38°C forecast + L3 14:00 shift · 2 first-aid cases last week at >37°C" },
   { priority: "urgent", category: "Compliance",  title: "PSV cert overdue · Bangalore syrup tank",   body: "Last cert 14m ago · statutory 12m · halt vessel · book inspection same-day" },
   { priority: "high",   category: "Pattern",     title: "Hand injury cluster · Indore moulder",      body: "4 hand injuries in 6 weeks at moulder unjamming · same pinch point" },
-  { priority: "high",   category: "Predictive",  title: "Manual handling risk · Pune raw bay",       body: "3 near-misses in 14d at 35 kg bag dumping · same operator group" },
+  { priority: "high",   category: "Predictive",  title: "Manual handling risk · Mumbai raw bay",       body: "3 near-misses in 14d at 35 kg bag dumping · same operator group" },
   { priority: "med",    category: "Compliance",  title: "Forklift driver licence expiring · 3 ops",  body: "P.Mehta, R.Kumar, A.Singh certifications expire next fortnight" },
 ] as const;
 
@@ -550,12 +552,12 @@ function SafetyAnalysisTab({ plantId }: { plantId?: string }) {
           <CardContent>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={incidents} layout="vertical" margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
-                  <XAxis type="number" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
-                  <YAxis type="category" dataKey="cat" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} width={110} />
+                <BarChart data={incidents} margin={{ top: 10, right: 12, left: 0, bottom: 50 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="cat" interval={0} angle={-30} textAnchor="end" height={50} tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                  <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
                   <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} />
-                  <Bar dataKey="count" fill="var(--chart-fill-amber)" radius={[0, 3, 3, 0]} barSize={14} />
+                  <Bar dataKey="count" fill="var(--chart-fill-amber)" radius={[3, 3, 0, 0]} barSize={28} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

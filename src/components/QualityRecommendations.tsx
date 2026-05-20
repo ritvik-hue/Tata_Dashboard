@@ -60,7 +60,7 @@ const PRI: Record<Priority, string> = {
 const sp = (...n: number[]) => n;
 
 const SEED: Rec[] = [
-  // COOKIES — Pune Plant · Cookie Line 1
+  // COOKIES — Mumbai Plant · Cookie Line 1
   { id: "Q-CK1", category: "spec_drift", priority: "high", status: "open", variant: "B",
     plant: "Indore Plant", line: "Cookie Line 1", machine: "Tunnel Oven", ageMin: 4,
     title: "Z3 oven drift caused 23 broken-cookie rejects",
@@ -134,7 +134,7 @@ const SEED: Rec[] = [
 
   // BEVERAGES — Nashik Plant · Beverage Line 1
   { id: "Q-BV1", category: "spec_drift", priority: "high", status: "open", variant: "B",
-    plant: "Pune Plant", line: "Beverage Line 1", machine: "Carbonator", ageMin: 6,
+    plant: "Mumbai Plant", line: "Beverage Line 1", machine: "Carbonator", ageMin: 6,
     title: "CO₂ cylinder running low caused 18 under-fill rejects",
     description: "Switch to cylinder bank B and verify carbonation 3.7–3.9 vol post-change.",
     triggers: [
@@ -155,7 +155,7 @@ const SEED: Rec[] = [
     },
   },
   { id: "Q-BV2", category: "predictive_stability", priority: "high", status: "open", variant: "A",
-    plant: "Pune Plant", line: "Beverage Line 1", machine: "Pasteuriser", ageMin: 2,
+    plant: "Mumbai Plant", line: "Beverage Line 1", machine: "Pasteuriser", ageMin: 2,
     title: "PHE divert event 2 min ago — verify temp control, run challenge test",
     description: "Outlet temp dipped to 88°C briefly. Confirm divert valve seated and run thermal challenge.",
     triggers: [
@@ -166,7 +166,7 @@ const SEED: Rec[] = [
     estImpact: "Avoid hold of 2,400 units · ₹192,000",
   },
   { id: "Q-BV3", category: "spc_action", priority: "medium", status: "open", variant: "A",
-    plant: "Pune Plant", line: "Beverage Line 1", machine: "Rotary Capper", ageMin: 22,
+    plant: "Mumbai Plant", line: "Beverage Line 1", machine: "Rotary Capper", ageMin: 22,
     title: "Head 4 torque Cpk 1.18 — recalibrate head, check cap supplier batch",
     description: "Head 4 torque drift +1.5 Ncm above other heads — possible spring fatigue or off-spec caps.",
     triggers: [
@@ -177,7 +177,7 @@ const SEED: Rec[] = [
     estImpact: "Cpk +0.20 · leak risk −60%",
   },
   { id: "Q-BV4", category: "release_hold_reject", priority: "medium", status: "open", variant: "A",
-    plant: "Pune Plant", line: "Beverage Line 1", machine: "Batch B240514-02", ageMin: 45,
+    plant: "Mumbai Plant", line: "Beverage Line 1", machine: "Batch B240514-02", ageMin: 45,
     title: "B240514-02 awaiting incubation — provisional release possible",
     description: "BPR complete, micro pending. Provisional release with hold-at-trade allowed.",
     triggers: [{ name: "BPR completeness", value: "100%", spec: "100%", spark: sp(60, 80, 95, 100), ok: true }],
@@ -185,7 +185,7 @@ const SEED: Rec[] = [
     estImpact: "Cycle time −18 hr",
   },
   { id: "Q-BV5", category: "compliance_capa", priority: "low", status: "open", variant: "A",
-    plant: "Pune Plant", line: "Beverage Line 1", machine: "Capper", ageMin: 95,
+    plant: "Mumbai Plant", line: "Beverage Line 1", machine: "Capper", ageMin: 95,
     title: "Cola → Lemon: taste panel + full CIP (75 min) pre-release",
     description: "Flavour change requires full CIP and trained taste-panel sign-off.",
     triggers: [{ name: "Flavour change", value: "Cola→Lemon", spec: "Full CIP", spark: sp(0, 0, 1), ok: false }],
@@ -193,7 +193,7 @@ const SEED: Rec[] = [
     estImpact: "Cross-flavour risk 0",
   },
 
-  // SOAP — Mumbai Plant · Soap Line 1
+  // SOAP — Pune Plant · Soap Line 1
   { id: "Q-SP1", category: "spec_drift", priority: "high", status: "open", variant: "B",
     plant: "Nashik Plant", line: "Soap Line 1", machine: "Plodder", ageMin: 8,
     title: "Vacuum loss caused 14 cracked-bar rejects",
@@ -248,7 +248,7 @@ const SEED: Rec[] = [
 
   // MASALA — Indore Plant · Masala Line 1
   { id: "Q-MS1", category: "spec_drift", priority: "high", status: "open", variant: "B",
-    plant: "Mumbai Plant", line: "Masala Line 1", machine: "VFFS", ageMin: 5,
+    plant: "Pune Plant", line: "Masala Line 1", machine: "VFFS", ageMin: 5,
     title: "N₂ flow drop caused 47 O₂-high rejects",
     description: "Change N₂ cylinder bank and verify residual O₂ < 2% before resuming pack.",
     triggers: [
@@ -270,7 +270,7 @@ const SEED: Rec[] = [
     },
   },
   { id: "Q-MS2", category: "compliance_capa", priority: "high", status: "open", variant: "A",
-    plant: "Mumbai Plant", line: "Masala Line 1", machine: "Line", ageMin: 30,
+    plant: "Pune Plant", line: "Masala Line 1", machine: "Line", ageMin: 30,
     title: "Sesame next: 40 min allergen wet wash + swab + QA sign-off",
     description: "Allergen changeover triggered. Mandatory wet wash and verification.",
     triggers: [{ name: "Allergen flag", value: "Sesame", spec: "Full wash", spark: sp(0, 0, 1), ok: false }],
@@ -278,7 +278,7 @@ const SEED: Rec[] = [
     estImpact: "Cross-allergen recall risk eliminated",
   },
   { id: "Q-MS3", category: "spc_action", priority: "medium", status: "open", variant: "A",
-    plant: "Mumbai Plant", line: "Masala Line 1", machine: "Metal Detector", ageMin: 60,
+    plant: "Pune Plant", line: "Masala Line 1", machine: "Metal Detector", ageMin: 60,
     title: "MD challenge drifting — recalibrate sensitivity",
     description: "Last 3 challenges showed marginal Fe detection — recalibrate before next batch.",
     triggers: [
@@ -289,7 +289,7 @@ const SEED: Rec[] = [
     estImpact: "FSSAI compliance maintained",
   },
   { id: "Q-MS4", category: "predictive_stability", priority: "low", status: "open", variant: "A",
-    plant: "Mumbai Plant", line: "Masala Line 1", machine: "Chilli Supplier · Spice Co", ageMin: 180,
+    plant: "Pune Plant", line: "Masala Line 1", machine: "Chilli Supplier · Spice Co", ageMin: 180,
     title: "ASTA in current lot 76 vs target 80 — adjust recipe +2%",
     description: "Lower colour value than target — interim recipe boost to maintain visual.",
     triggers: [{ name: "ASTA value", value: "76", spec: "≥80", spark: sp(82, 81, 80, 78, 77, 76), ok: false }],

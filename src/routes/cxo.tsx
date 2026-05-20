@@ -28,7 +28,7 @@ const STATUS_TOKEN: Record<Status, string> = {
 };
 
 const PLANT_CODE: Record<string, string> = {
-  P1: "PUN", P2: "IND", P3: "NSK", P4: "MUM", P5: "BLR",
+  P1: "MUM", P2: "IND", P3: "NSK", P4: "PUN", P5: "BLR",
 };
 const CODE_TO_PID: Record<string, string> = Object.fromEntries(
   Object.entries(PLANT_CODE).map(([pid, code]) => [code, pid]),
@@ -92,7 +92,7 @@ function buildPillars(factor: number): Pillar[] {
   const groupIncidents = safetyPlants.reduce((s, p) => s + p.value, 0);
 
   // Quality · first-pass yield · higher = better → multiply by factor
-  const qualityV: Record<string, number> = { PUN: 96.8, IND: 96.5, NSK: 95.1, MUM: 93.4, BLR: 97.2 };
+  const qualityV: Record<string, number> = { MUM: 96.8, IND: 96.5, NSK: 95.1, PUN: 93.4, BLR: 97.2 };
   const qualityPlants: PlantValue[] = codes.map((c) => {
     const v = +(qualityV[c] * factor).toFixed(1);
     return { code: c, value: v, status: statusFor({ red: (vv) => vv < 95, amber: (vv) => vv < 97 }, v) };
@@ -100,7 +100,7 @@ function buildPillars(factor: number): Pillar[] {
   const groupFPY = +(qualityPlants.reduce((s, p) => s + p.value, 0) / qualityPlants.length).toFixed(1);
 
   // Cost · budget variance MTD · lower = better → off-shifts run worse (inverse)
-  const costV: Record<string, number> = { PUN: -0.8, IND: 1.6, NSK: 2.4, MUM: 6.2, BLR: -1.2 };
+  const costV: Record<string, number> = { MUM: -0.8, IND: 1.6, NSK: 2.4, PUN: 6.2, BLR: -1.2 };
   const costPlants: PlantValue[] = codes.map((c) => {
     const v = +(costV[c] * invFactor).toFixed(1);
     return { code: c, value: v, status: statusFor({ red: (vv) => vv > 5, amber: (vv) => vv > 1 }, v) };
@@ -234,7 +234,7 @@ function buildPillars(factor: number): Pillar[] {
         { label: "PPE compliance", value: `${sfAvgPPE}%` },
       ],
       trend7d: safetyTrend7,
-      insightText: <><b className="font-semibold">Mumbai</b> {safetyV.MUM} incidents · CAPA overdue from March incident</>,
+      insightText: <><b className="font-semibold">Pune</b> {safetyV.PUN} incidents · CAPA overdue from March incident</>,
       insightSeverity: "bad",
     },
     {
@@ -255,7 +255,7 @@ function buildPillars(factor: number): Pillar[] {
         { label: "Lab pass · 1st try", value: `${qAvg("labPass")}%` },
       ],
       trend7d: qualityTrend7,
-      insightText: <><b className="font-semibold">Mumbai</b> FPY 93.4% · masala packer driving group drag</>,
+      insightText: <><b className="font-semibold">Pune</b> FPY 93.4% · masala packer driving group drag</>,
       insightSeverity: "warn",
     },
     {
@@ -275,7 +275,7 @@ function buildPillars(factor: number): Pillar[] {
         { label: "Overtime hrs", value: cOT.toLocaleString() },
       ],
       trend7d: costTrend7,
-      insightText: <><b className="font-semibold">Mumbai</b> +6.2% · raw material price + yield drop both hit</>,
+      insightText: <><b className="font-semibold">Pune</b> +6.2% · raw material price + yield drop both hit</>,
       insightSeverity: "bad",
     },
     {
@@ -296,7 +296,7 @@ function buildPillars(factor: number): Pillar[] {
         { label: "Machines up", value: `${machinesOnline}/${MACHINES.length}` },
       ],
       trend7d: productivityTrend7,
-      insightText: <><b className="font-semibold">Mumbai</b> OEE 60% · sachet packer down · maintenance plan due</>,
+      insightText: <><b className="font-semibold">Pune</b> OEE 60% · sachet packer down · maintenance plan due</>,
       insightSeverity: "warn",
     },
     {
@@ -339,7 +339,7 @@ function CXODashboard() {
       switch (pillarId) {
         case "safety":         navigate({ to: "/safety",         search }); break;
         case "quality":        navigate({ to: "/quality",        search }); break;
-        case "cost":           navigate({ to: "/maintenance",    search }); break;
+        case "cost":           navigate({ to: "/cost",           search }); break;
         case "productivity":   navigate({ to: "/production",     search }); break;
         case "sustainability": navigate({ to: "/sustainability", search }); break;
       }

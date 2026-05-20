@@ -38,7 +38,7 @@ const MACHINES_BY_PLANT: Record<string, string[]> = Object.fromEntries(
 );
 // Slug keys map to real plant→product per mock-data.
 const DEFECTS_BY_PLANT: Record<string, { name: string; y: number; color: string }[]> = {
-  // Pune → Beverages
+  // Mumbai → Beverages
   pune: [
     { name: "Cap torque low", y: 132, color: "#a78bfa" },
     { name: "Under-fill", y: 88, color: "#f472b6" },
@@ -68,7 +68,7 @@ const DEFECTS_BY_PLANT: Record<string, { name: string; y: number; color: string 
     { name: "Wrap failure", y: 18, color: "#0ea5e9" },
     { name: "Date code", y: 12, color: "#94a3b8" },
   ],
-  // Mumbai → Masala
+  // Pune → Masala
   mumbai: [
     { name: "Under-weight", y: 142, color: "#a78bfa" },
     { name: "O₂ high", y: 98, color: "#f472b6" },
@@ -197,7 +197,13 @@ export function QualityAnalysisTab() {
         <CounterCard label="Allergen Pass Rate" value="100%" sub="Last 14 changeovers" tone="green" />
       </div>
 
-      {/* ROW 3 — Cpk by Measurement */}
+      {/* Pareto (moved up) — Rejection + Defect side by side */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-3">
+        <Card className="lg:col-span-3"><CardContent className="pt-4"><ChartBox options={rejectionParetoOptions(openRejectionDrawer)} /></CardContent></Card>
+        <Card className="lg:col-span-2"><CardContent className="pt-4"><ChartBox options={defectParetoOptions(plant, openRejectionDrawer)} /></CardContent></Card>
+      </div>
+
+      {/* Cpk by Measurement */}
       <Card><CardContent className="pt-4">
         <ChartBox options={cpkByMeasurementOptions()} />
         <div className="text-[11px] text-muted-foreground mt-2">
@@ -207,23 +213,17 @@ export function QualityAnalysisTab() {
         </div>
       </CardContent></Card>
 
-      {/* ROW 4 — Quality Trend */}
+      {/* Quality Trend */}
       <Card><CardContent className="pt-4"><ChartBox options={qualityTrendOptions()} /></CardContent></Card>
 
-      {/* ROW 5 — Rejection Pareto + Stage Bifurcation */}
+      {/* Stage Bifurcation + Defect Distribution */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-3">
-        <Card className="lg:col-span-3"><CardContent className="pt-4"><ChartBox options={rejectionParetoOptions(openRejectionDrawer)} /></CardContent></Card>
-        <Card className="lg:col-span-2"><CardContent className="pt-4"><ChartBox options={rejectionStageBifurcationOptions(openRejectionDrawer)} /></CardContent></Card>
-      </div>
-
-      {/* ROW 6 — CCP Pass Rate by Machine */}
-      <Card><CardContent className="pt-4"><ChartBox options={ccpPassRateOptions()} /></CardContent></Card>
-
-      {/* ROW 7 — Defect Pareto + Distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-3">
-        <Card className="lg:col-span-3"><CardContent className="pt-4"><ChartBox options={defectParetoOptions(plant, openRejectionDrawer)} /></CardContent></Card>
+        <Card className="lg:col-span-3"><CardContent className="pt-4"><ChartBox options={rejectionStageBifurcationOptions(openRejectionDrawer)} /></CardContent></Card>
         <Card className="lg:col-span-2"><CardContent className="pt-4"><ChartBox options={defectDistributionOptions(plant)} /></CardContent></Card>
       </div>
+
+      {/* CCP Pass Rate by Machine */}
+      <Card><CardContent className="pt-4"><ChartBox options={ccpPassRateOptions()} /></CardContent></Card>
 
       {/* ROW 8 — Production vs Rejection */}
       <Card><CardContent className="pt-4"><ChartBox options={prodVsRejOptions(machines)} /></CardContent></Card>

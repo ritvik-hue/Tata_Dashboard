@@ -38,7 +38,7 @@ const MACHINES_BY_PLANT: Record<string, string[]> = Object.fromEntries(
 );
 // Defects per product family — slug keys now reflect the real plant→product map from mock-data.
 const DEFECTS_BY_PLANT: Record<string, { name: string; y: number; color: string }[]> = {
-  // Pune → Beverages
+  // Mumbai → Beverages
   pune: [
     { name: "Under-fill", y: 210, color: "#a78bfa" },
     { name: "Cap torque low", y: 142, color: "#f472b6" },
@@ -68,7 +68,7 @@ const DEFECTS_BY_PLANT: Record<string, { name: string; y: number; color: string 
     { name: "Wrap failure", y: 26, color: "#0ea5e9" },
     { name: "Date code", y: 14, color: "#94a3b8" },
   ],
-  // Mumbai → Masala
+  // Pune → Masala
   mumbai: [
     { name: "Under-weight", y: 188, color: "#a78bfa" },
     { name: "Seal failure", y: 124, color: "#f472b6" },

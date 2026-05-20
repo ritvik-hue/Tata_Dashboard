@@ -44,15 +44,15 @@ export interface BPR {
 
 // One plant = one product family
 export const PLANTS: Plant[] = [
-  { id: "P1", name: "Pune Plant",      location: "Chakan, MH"     }, // Beverages
+  { id: "P1", name: "Mumbai Plant",      location: "Bhiwandi, MH"     }, // Beverages
   { id: "P2", name: "Indore Plant",    location: "Pithampur, MP"  }, // Cookies
   { id: "P3", name: "Nashik Plant",    location: "Sinnar, MH"     }, // Soap
-  { id: "P4", name: "Mumbai Plant",    location: "Bhiwandi, MH"   }, // Masala
+  { id: "P4", name: "Pune Plant",    location: "Chakan, MH"   }, // Masala
   { id: "P5", name: "Bangalore Plant", location: "Hoskote, KA"    }, // Packet Juices
 ];
 
 export const LINES: Line[] = [
-  // Pune — Beverages (3 lines)
+  // Mumbai — Beverages (3 lines)
   { id: "L2",  plantId: "P1", name: "Beverage Line 1", product: "Beverages" },       // PET Cola
   { id: "L6",  plantId: "P1", name: "Beverage Line 2", product: "Beverages" },       // Can filling
   { id: "L7",  plantId: "P1", name: "Beverage Line 3", product: "Beverages" },       // Glass bottle
@@ -67,7 +67,7 @@ export const LINES: Line[] = [
   { id: "L10", plantId: "P3", name: "Soap Line 2",     product: "Soap"      },       // Premium bath
   { id: "L11", plantId: "P3", name: "Liquid Soap Line",product: "Soap"      },       // Liquid hand wash
 
-  // Mumbai — Masala (3 lines)
+  // Pune — Masala (3 lines)
   { id: "L4",  plantId: "P4", name: "Masala Line 1",   product: "Masala"    },       // Sachet
   { id: "L12", plantId: "P4", name: "Masala Line 2",   product: "Masala"    },       // Premium blends
   { id: "L13", plantId: "P4", name: "Whole Spice Line",product: "Masala"    },       // Whole spices
@@ -93,7 +93,7 @@ export const MACHINES: Machine[] = [
     parameters: [mkParam("Net weight", "100.4", "g", "100±2"), mkParam("Reject rate", "0.4", "%", "<1")] },
   { id: "M6", lineId: "L1", name: "Cartoner", type: "Pack", ccp: false, critical: false, status: "down", oee: 0.0, availability: 0, performance: 0, quality: 0, parameters: [] },
 
-  // ─── Pune · Beverage Line 1 (L2) — PET Cola ──────────────────────────────
+  // ─── Mumbai · Beverage Line 1 (L2) — PET Cola ──────────────────────────────
   { id: "M7", lineId: "L2", name: "Carbonator", type: "CCP", ccp: true, critical: true, status: "running", oee: 0.86, availability: 0.93, performance: 0.93, quality: 0.99,
     parameters: [mkParam("CO2 vol", "3.8", "vol", "3.7-3.9"), mkParam("Product temp", "3.2", "°C", "<4")] },
   { id: "M8", lineId: "L2", name: "PET Filler", type: "Prod", ccp: false, critical: true, status: "running", oee: 0.80, availability: 0.89, performance: 0.91, quality: 0.99, parameters: [] },
@@ -111,7 +111,7 @@ export const MACHINES: Machine[] = [
   { id: "M15", lineId: "L3", name: "Cooling Tunnel", type: "Prod", ccp: false, critical: false, status: "running", oee: 0.92, availability: 0.97, performance: 0.96, quality: 0.99, parameters: [] },
   { id: "M16", lineId: "L3", name: "Flow Wrapper", type: "Pack", ccp: false, critical: false, status: "warning", oee: 0.68, availability: 0.78, performance: 0.86, quality: 0.96, parameters: [] },
 
-  // ─── Mumbai · Masala Line 1 (L4) ─────────────────────────────────────────
+  // ─── Pune · Masala Line 1 (L4) ─────────────────────────────────────────
   { id: "M17", lineId: "L4", name: "Roaster", type: "Prod", ccp: false, critical: true, status: "running", oee: 0.81, availability: 0.90, performance: 0.92, quality: 0.98, parameters: [] },
   { id: "M18", lineId: "L4", name: "Pulveriser", type: "CCP", ccp: true, critical: true, status: "running", oee: 0.74, availability: 0.84, performance: 0.90, quality: 0.97,
     parameters: [mkParam("Mill temp", "58", "°C", "<60"), mkParam("Mesh", "62", "%", ">95% pass 60", false)] },
@@ -125,7 +125,7 @@ export const MACHINES: Machine[] = [
   { id: "M23", lineId: "L5", name: "Aseptic Filler", type: "CCP", ccp: true, critical: true, status: "running", oee: 0.87, availability: 0.94, performance: 0.94, quality: 0.99, parameters: [] },
   { id: "M24", lineId: "L5", name: "Tetra Wrapper", type: "Pack", ccp: false, critical: false, status: "running", oee: 0.83, availability: 0.92, performance: 0.93, quality: 0.97, parameters: [] },
 
-  // ─── Pune · Beverage Line 2 (L6) — Can ───────────────────────────────────
+  // ─── Mumbai · Beverage Line 2 (L6) — Can ───────────────────────────────────
   { id: "M25", lineId: "L6", name: "Carbonator-2", type: "CCP", ccp: true, critical: true, status: "running", oee: 0.84, availability: 0.92, performance: 0.92, quality: 0.99,
     parameters: [mkParam("CO2 vol", "3.6", "vol", "3.4-3.8"), mkParam("Product temp", "3.5", "°C", "<4")] },
   { id: "M26", lineId: "L6", name: "Can Filler", type: "Prod", ccp: false, critical: true, status: "running", oee: 0.82, availability: 0.91, performance: 0.92, quality: 0.98, parameters: [] },
@@ -133,7 +133,7 @@ export const MACHINES: Machine[] = [
     parameters: [mkParam("Seam thickness", "1.18", "mm", "1.10-1.25"), mkParam("Tightness", "82", "%", ">75")] },
   { id: "M28", lineId: "L6", name: "Date Coder", type: "Pack", ccp: false, critical: false, status: "running", oee: 0.91, availability: 0.96, performance: 0.96, quality: 0.99, parameters: [] },
 
-  // ─── Pune · Beverage Line 3 (L7) — Glass ─────────────────────────────────
+  // ─── Mumbai · Beverage Line 3 (L7) — Glass ─────────────────────────────────
   { id: "M29", lineId: "L7", name: "Bottle Washer", type: "Prod", ccp: false, critical: true, status: "running", oee: 0.78, availability: 0.88, performance: 0.91, quality: 0.97, parameters: [] },
   { id: "M30", lineId: "L7", name: "Glass Filler", type: "Prod", ccp: false, critical: true, status: "warning", oee: 0.65, availability: 0.75, performance: 0.87, quality: 0.99, parameters: [
     mkParam("Fill level dev", "1.8", "mm", "<1.5", false)] },
@@ -170,7 +170,7 @@ export const MACHINES: Machine[] = [
   { id: "M47", lineId: "L11", name: "Pump Capper", type: "CCP", ccp: true, critical: true, status: "changeover", oee: 0.0, availability: 0, performance: 0, quality: 0, parameters: [] },
   { id: "M48", lineId: "L11", name: "Labeller-2", type: "Pack", ccp: false, critical: false, status: "idle", oee: 0.0, availability: 0, performance: 0, quality: 0, parameters: [] },
 
-  // ─── Mumbai · Masala Line 2 (L12) ────────────────────────────────────────
+  // ─── Pune · Masala Line 2 (L12) ────────────────────────────────────────
   { id: "M49", lineId: "L12", name: "Roaster-2", type: "Prod", ccp: false, critical: true, status: "running", oee: 0.66, availability: 0.78, performance: 0.88, quality: 0.96, parameters: [
     mkParam("Bed temp", "118", "°C", "110-125")] },
   { id: "M50", lineId: "L12", name: "Pulveriser-2", type: "CCP", ccp: true, critical: true, status: "warning", oee: 0.54, availability: 0.66, performance: 0.85, quality: 0.96, parameters: [
@@ -178,7 +178,7 @@ export const MACHINES: Machine[] = [
   { id: "M51", lineId: "L12", name: "Ribbon Blender-2", type: "CCP", ccp: true, critical: true, status: "running", oee: 0.73, availability: 0.84, performance: 0.89, quality: 0.97, parameters: [] },
   { id: "M52", lineId: "L12", name: "Pouch Packer", type: "Pack", ccp: false, critical: false, status: "down", oee: 0.0, availability: 0, performance: 0, quality: 0, parameters: [] },
 
-  // ─── Mumbai · Whole Spice Line (L13) ─────────────────────────────────────
+  // ─── Pune · Whole Spice Line (L13) ─────────────────────────────────────
   { id: "M53", lineId: "L13", name: "Spice Cleaner", type: "Prod", ccp: false, critical: false, status: "running", oee: 0.74, availability: 0.85, performance: 0.90, quality: 0.97, parameters: [] },
   { id: "M54", lineId: "L13", name: "Hammer Mill", type: "Prod", ccp: false, critical: true, status: "running", oee: 0.69, availability: 0.81, performance: 0.88, quality: 0.97, parameters: [] },
   { id: "M55", lineId: "L13", name: "Sifter", type: "QC", ccp: true, critical: true, status: "running", oee: 0.81, availability: 0.91, performance: 0.91, quality: 0.98, parameters: [
@@ -325,7 +325,7 @@ export const REJECTION_EVENTS: RejectionEvent[] = [
   { id: "R29", machineId: "M38", time: ago(85),  qty: 14, reason: "Under-bake",           category: "rework", stage: "Wafer Oven",    loggedBy: "N. Iyer" },
   { id: "R30", machineId: "M40", time: ago(165), qty: 6,  reason: "Edge crack",           category: "scrap",  stage: "Wafer Cutter",  loggedBy: "N. Iyer" },
 
-  // ─── Mumbai · Masala (L4 + L12 + L13) ───
+  // ─── Pune · Masala (L4 + L12 + L13) ───
   { id: "R4",  machineId: "M18", time: ago(140), qty: 6,  reason: "Coarse particle",      category: "rework", stage: "Pulveriser",    loggedBy: "P. Joshi" },
   { id: "R12", machineId: "M50", time: ago(95),  qty: 42, reason: "Coarse particle",      category: "rework", stage: "Pulveriser",    loggedBy: "P. Joshi" },
   { id: "R13", machineId: "M51", time: ago(180), qty: 15, reason: "Foreign body",         category: "scrap",  stage: "Blender",       loggedBy: "P. Joshi" },
@@ -349,7 +349,7 @@ export const REJECTION_EVENTS: RejectionEvent[] = [
   { id: "R43", machineId: "M62", time: ago(265), qty: 6,  reason: "Foreign body",         category: "scrap",  stage: "HTST",          loggedBy: "M. Rao" },
   { id: "R44", machineId: "M63", time: ago(45),  qty: 10, reason: "Seal leak",            category: "scrap",  stage: "Pouch Filler",  loggedBy: "M. Rao" },
 
-  // ─── Pune · Beverages (L2 + L6 + L7) ───
+  // ─── Mumbai · Beverages (L2 + L6 + L7) ───
   { id: "R16", machineId: "M8",  time: ago(190), qty: 7,  reason: "Underweight",          category: "rework", stage: "PET Filler",    loggedBy: "V. Mehta" },
   { id: "R17", machineId: "M30", time: ago(75),  qty: 21, reason: "Fill level low",       category: "rework", stage: "Glass Filler",  loggedBy: "V. Mehta" },
   { id: "R18", machineId: "M27", time: ago(310), qty: 4,  reason: "Seam defect",          category: "scrap",  stage: "Can Seamer",    loggedBy: "V. Mehta" },
@@ -396,7 +396,7 @@ export const PLAN: PlanItem[] = [
   mkPlan({ id: "PL19", lineId: "L9",  sku: "CKE-WAF-50",     skuName: "Choco Wafer 50g",              batchNo: "B240514-13", targetQty: 14000, actualQty: 3800,  startTime: ago(300), endTime: inMin(180), status: "delayed", machineName: "Wafer Line",        mould: "Plate 1", oee: 0.48, availability: 0.62, performance: 0.84, quality: 0.92 }),
   mkPlan({ id: "PL9",  lineId: "L4",  sku: "MAS-CHA-50",     skuName: "Chai Masala 50g",              batchNo: "B240514-14", targetQty: 12000, actualQty: 3200,  startTime: ago(420), endTime: ago(60),    status: "aborted", machineName: "Masala Line 1",     mould: "Mould 1", oee: 0.31, availability: 0.45, performance: 0.80, quality: 0.86 }),
 
-  // ─── Changeover / paused (Pune L7 glass — capper in cleaning) ───
+  // ─── Changeover / paused (Mumbai L7 glass — capper in cleaning) ───
   // (no plan needed; line is mid-changeover; covered by machine status)
 
   // ─── Scheduled (upcoming) ───
@@ -494,10 +494,10 @@ export const trendData = (days = 7) =>
 
 // ─── Per-plant brand colors (consistent across every dashboard) ─────────────
 export const PLANT_COLOR: Record<string, string> = {
-  P1: "#00AAFF", // Pune — azure
+  P1: "#00AAFF", // Mumbai — azure
   P2: "#3CC2C0", // Indore — teal
   P3: "#A78BFA", // Nashik — violet
-  P4: "#F1893F", // Mumbai — brand orange
+  P4: "#F1893F", // Pune — brand orange
   P5: "#4ADE80", // Bangalore — green
 };
 

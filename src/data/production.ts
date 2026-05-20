@@ -210,10 +210,10 @@ export const rejectionPareto = [
 ];
 
 export const plantCompare = [
-  { name: "Pune",      oee: 0.83, a: 0.88, p: 0.95, q: 0.99, mtbf: 5.2, output: 122000 },
+  { name: "Mumbai",      oee: 0.83, a: 0.88, p: 0.95, q: 0.99, mtbf: 5.2, output: 122000 },
   { name: "Indore",    oee: 0.71, a: 0.82, p: 0.87, q: 0.99, mtbf: 3.4, output: 64000  },
   { name: "Nashik",    oee: 0.82, a: 0.92, p: 0.91, q: 0.97, mtbf: 6.1, output: 84000  },
-  { name: "Mumbai",    oee: 0.78, a: 0.85, p: 0.92, q: 0.97, mtbf: 4.8, output: 48000  },
+  { name: "Pune",    oee: 0.78, a: 0.85, p: 0.92, q: 0.97, mtbf: 4.8, output: 48000  },
   { name: "Bangalore", oee: 0.68, a: 0.81, p: 0.84, q: 0.99, mtbf: 3.1, output: 138000 },
 ];
 

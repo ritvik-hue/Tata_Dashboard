@@ -8,8 +8,13 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip as ReTooltip, CartesianGrid,
+} from "recharts";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   PLANTS, LINES, MACHINES, PLAN, REJECTION_REASONS, REJECTION_EVENTS,
   lineById, machineById, plantById,
@@ -211,56 +216,42 @@ function RejectionPage() {
         <h1 className="text-2xl font-semibold tracking-tight mt-1">Rejection Logger</h1>
       </div>
 
-      {/* Filters + Summary */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-4">
-        <Card className="bg-surface">
-          <CardContent className="pt-5">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Field label="Plant">
-                <Select value={plant} onValueChange={(v) => { setPlant(v); setLine("all"); setMachine(""); }}>
-                  <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Plants</SelectItem>
-                    {PLANTS.map((pp) => <SelectItem key={pp.id} value={pp.id}>{pp.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field label="Line">
-                <Select value={line} onValueChange={(v) => { setLine(v); setMachine(""); }}>
-                  <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Lines</SelectItem>
-                    {linesForPlant.map((ll) => <SelectItem key={ll.id} value={ll.id}>{ll.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field label="Machine">
-                <Select value={machine} onValueChange={setMachine}>
-                  <SelectTrigger className="h-10"><SelectValue placeholder="Select machine" /></SelectTrigger>
-                  <SelectContent>
-                    {machinesForLine.map((mm) => <SelectItem key={mm.id} value={mm.id}>{mm.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </Field>
-            </div>
-          </CardContent>
-        </Card>
+      {/* Compact filter toolbar + inline summary */}
+      <Card className="bg-surface">
+        <CardContent className="py-3 px-4">
+          <div className="flex flex-wrap items-center gap-2 lg:gap-3">
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground shrink-0">Scope</span>
+            <Select value={plant} onValueChange={(v) => { setPlant(v); setLine("all"); setMachine(""); }}>
+              <SelectTrigger className="h-8 w-[160px]"><SelectValue placeholder="Plant" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Plants</SelectItem>
+                {PLANTS.map((pp) => <SelectItem key={pp.id} value={pp.id}>{pp.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={line} onValueChange={(v) => { setLine(v); setMachine(""); }}>
+              <SelectTrigger className="h-8 w-[160px]"><SelectValue placeholder="Line" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Lines</SelectItem>
+                {linesForPlant.map((ll) => <SelectItem key={ll.id} value={ll.id}>{ll.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={machine} onValueChange={setMachine}>
+              <SelectTrigger className="h-8 w-[180px]"><SelectValue placeholder="Select machine" /></SelectTrigger>
+              <SelectContent>
+                {machinesForLine.map((mm) => <SelectItem key={mm.id} value={mm.id}>{mm.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
 
-        <Card className="bg-surface">
-          <CardContent className="pt-5">
-            <div className="overflow-hidden rounded-md border border-border">
-              <table className="text-xs">
-                <tbody className="[&_td]:px-4 [&_td]:py-2 [&_td]:border-b [&_td]:border-border [&_tr:last-child_td]:border-b-0 [&_td]:tabular-nums">
-                  <SumRow label="Produced"  value={totals.produced.toLocaleString()} color="text-foreground" />
-                  <SumRow label="Rejected"  value={totals.rejected.toLocaleString()} color="text-status-down" />
-                  <SumRow label="Yield"     value={`${totals.yieldPct.toFixed(1)}%`} color="text-status-running" bold />
-                  <SumRow label="Pending Reasons" value={totals.pending} color="text-status-warning" />
-                </tbody>
-              </table>
+            {/* Inline summary chips on the right */}
+            <div className="ml-auto flex items-center flex-wrap gap-x-5 gap-y-1 text-xs">
+              <StatChip label="Produced" value={totals.produced.toLocaleString()} />
+              <StatChip label="Rejected" value={totals.rejected.toLocaleString()} tone="down" />
+              <StatChip label="Yield" value={`${totals.yieldPct.toFixed(1)}%`} tone="running" bold />
+              <StatChip label="Pending" value={String(totals.pending)} tone="warning" />
             </div>
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Machine context */}
       {m && (
@@ -281,6 +272,9 @@ function RejectionPage() {
         lineId={line !== "all" ? line : undefined}
         machineId={machine || undefined}
       />
+
+      {/* Analysis · Pareto of reasons + category split */}
+      <RejectionAnalysis plant={plant} line={line} machine={machine} />
 
       {/* Events table */}
       <Card className="bg-surface">
@@ -349,12 +343,10 @@ function RejectionPage() {
                           />
                         </td>
                         <td className="px-3 py-3" onClick={(ev) => ev.stopPropagation()}>
-                          <Select value={e.reason ?? ""} onValueChange={(v) => updateRow(e.id, { reason: v })}>
-                            <SelectTrigger className="h-8"><SelectValue placeholder="Select reason" /></SelectTrigger>
-                            <SelectContent>
-                              {REJECTION_REASONS.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
-                            </SelectContent>
-                          </Select>
+                          <ReasonMultiSelect
+                            value={e.reason ?? ""}
+                            onChange={(v) => updateRow(e.id, { reason: v })}
+                          />
                         </td>
                         <td className="px-3 py-3 text-right" onClick={(ev) => ev.stopPropagation()}>
                           <Button size="sm" variant={filled ? "default" : "outline"} onClick={() => saveRow(e.id)}>
@@ -381,21 +373,189 @@ function RejectionPage() {
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function RejectionAnalysis({
+  plant, line, machine,
+}: { plant: string; line: string; machine: string }) {
+  const data = useMemo(() => {
+    // Resolve the in-scope machine set.
+    let machineIds: Set<string>;
+    if (machine) machineIds = new Set([machine]);
+    else if (line !== "all") machineIds = new Set(MACHINES.filter((m) => m.lineId === line).map((m) => m.id));
+    else if (plant !== "all") {
+      const lineSet = new Set(LINES.filter((l) => l.plantId === plant).map((l) => l.id));
+      machineIds = new Set(MACHINES.filter((m) => lineSet.has(m.lineId)).map((m) => m.id));
+    } else machineIds = new Set(MACHINES.map((m) => m.id));
+
+    const inScope = REJECTION_EVENTS.filter((e) => machineIds.has(e.machineId));
+    const totalQty = inScope.reduce((s, e) => s + e.qty, 0);
+
+    // Pareto by reason
+    const byReason: Record<string, number> = {};
+    inScope.forEach((e) => { byReason[e.reason] = (byReason[e.reason] ?? 0) + e.qty; });
+    const pareto = Object.entries(byReason)
+      .map(([reason, qty]) => ({ reason, qty, pct: totalQty > 0 ? (qty / totalQty) * 100 : 0 }))
+      .sort((a, b) => b.qty - a.qty)
+      .slice(0, 8);
+
+    // Category split (scrap vs rework)
+    const scrap = inScope.filter((e) => e.category === "scrap").reduce((s, e) => s + e.qty, 0);
+    const rework = inScope.filter((e) => e.category === "rework").reduce((s, e) => s + e.qty, 0);
+
+    return { totalQty, totalEvents: inScope.length, pareto, scrap, rework };
+  }, [plant, line, machine]);
+
+  if (data.totalEvents === 0) return null;
+
   return (
-    <div className="space-y-1.5">
-      <Label className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</Label>
-      {children}
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <Card className="bg-surface lg:col-span-2">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-sm">Pareto · rejection reasons</CardTitle>
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+              {data.totalQty.toLocaleString()} units · {data.totalEvents} events
+            </span>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data.pareto} margin={{ top: 10, right: 12, left: 0, bottom: 56 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                <XAxis
+                  dataKey="reason"
+                  interval={0}
+                  angle={-30}
+                  textAnchor="end"
+                  height={56}
+                  tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+                />
+                <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+                <ReTooltip
+                  contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
+                  formatter={(v: number, _name: string, props: { payload?: { pct?: number } }) => [
+                    `${v} units · ${props?.payload?.pct?.toFixed(1) ?? 0}%`, "Rejected",
+                  ]}
+                />
+                <Bar dataKey="qty" fill="var(--status-down)" radius={[3, 3, 0, 0]} barSize={28} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="bg-surface">
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Category split</CardTitle></CardHeader>
+        <CardContent className="space-y-3 pt-2">
+          <SplitRow label="Scrap" value={data.scrap} total={data.totalQty} tone="down" />
+          <SplitRow label="Rework" value={data.rework} total={data.totalQty} tone="warning" />
+          <div className="pt-2 border-t border-border text-[11px] text-muted-foreground">
+            Top reason:{" "}
+            <span className="text-foreground font-medium">{data.pareto[0]?.reason ?? "—"}</span>
+            {data.pareto[0] && (
+              <span className="ml-1">({data.pareto[0].pct.toFixed(1)}%)</span>
+            )}
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }
 
-function SumRow({ label, value, color, bold }: { label: string; value: ReactNode; color: string; bold?: boolean }) {
+function SplitRow({
+  label, value, total, tone,
+}: { label: string; value: number; total: number; tone: "down" | "warning" }) {
+  const pct = total > 0 ? (value / total) * 100 : 0;
+  const barCls = tone === "down" ? "bg-status-down" : "bg-status-warning";
+  const textCls = tone === "down" ? "text-status-down" : "text-status-warning";
   return (
-    <tr>
-      <td className="text-muted-foreground pr-8">{label}</td>
-      <td className={`text-right ${color} ${bold ? "font-bold text-base" : "font-semibold"}`}>{value}</td>
-    </tr>
+    <div>
+      <div className="flex items-baseline justify-between text-xs">
+        <span className="text-muted-foreground uppercase tracking-wider text-[10px]">{label}</span>
+        <span className={`num tabular-nums font-semibold ${textCls}`}>{value.toLocaleString()} <span className="text-muted-foreground font-normal">· {pct.toFixed(1)}%</span></span>
+      </div>
+      <div className="mt-1 h-1.5 rounded-full bg-muted/40 overflow-hidden">
+        <div className={`h-full ${barCls}`} style={{ width: `${Math.min(100, pct)}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function ReasonMultiSelect({
+  value, onChange,
+}: { value: string; onChange: (v: string) => void }) {
+  const selected = value
+    ? value.split(",").map((s) => s.trim()).filter(Boolean)
+    : [];
+  const toggle = (reason: string) => {
+    const has = selected.includes(reason);
+    const next = has ? selected.filter((r) => r !== reason) : [...selected, reason];
+    onChange(next.join(", "));
+  };
+  const display = selected.length === 0
+    ? "Select reasons"
+    : selected.length === 1
+      ? selected[0]
+      : `${selected[0]} · +${selected.length - 1}`;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="h-8 w-full px-2 text-left text-xs rounded-md border border-border bg-card hover:border-primary/50 transition cursor-pointer flex items-center justify-between gap-2"
+          title={selected.join(", ") || "Select reasons"}
+        >
+          <span className={selected.length === 0 ? "text-muted-foreground" : "truncate"}>{display}</span>
+          <ChevronRight className="size-3 text-muted-foreground rotate-90 shrink-0" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 p-0" onClick={(e) => e.stopPropagation()}>
+        <div className="max-h-72 overflow-y-auto py-1">
+          {REJECTION_REASONS.map((r) => {
+            const checked = selected.includes(r);
+            return (
+              <button
+                key={r}
+                type="button"
+                onClick={() => toggle(r)}
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs hover:bg-accent cursor-pointer text-left"
+              >
+                <Checkbox checked={checked} className="pointer-events-none" />
+                <span className="truncate">{r}</span>
+              </button>
+            );
+          })}
+        </div>
+        {selected.length > 0 && (
+          <div className="border-t border-border p-2 flex justify-between text-[11px]">
+            <button
+              type="button"
+              onClick={() => onChange("")}
+              className="text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              Clear
+            </button>
+            <span className="text-muted-foreground">{selected.length} selected</span>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function StatChip({
+  label, value, tone, bold,
+}: { label: string; value: ReactNode; tone?: "down" | "running" | "warning"; bold?: boolean }) {
+  const toneCls =
+    tone === "down" ? "text-status-down"
+    : tone === "running" ? "text-status-running"
+    : tone === "warning" ? "text-status-warning"
+    : "text-foreground";
+  return (
+    <span className="inline-flex items-baseline gap-1.5">
+      <span className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className={`num tabular-nums ${toneCls} ${bold ? "font-bold" : "font-semibold"}`}>{value}</span>
+    </span>
   );
 }
 
