@@ -189,6 +189,10 @@
 
 @layer base {
   * { border-color: var(--color-border); }
+  /* Base font-size bumped from default 16px to 17px (~+1pt) so every rem-based
+     Tailwind text utility scales up proportionally. Layouts use the same
+     spacing/widths so the aesthetic holds. */
+  html { font-size: 17px; }
   html, body { background-color: var(--color-background); color: var(--color-foreground); font-family: var(--font-sans); }
   .num, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 

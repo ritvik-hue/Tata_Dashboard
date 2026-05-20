@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { AnalysisTab } from "@/components/ProductionAnalysis";
 import { RecommendationsTable } from "@/components/RecommendationsTable";
-import { PRODUCTIVITY_RECS } from "@/data/recommendations";
+import { PRODUCTIVITY_RECS, PRODUCTIVITY_COLUMNS } from "@/data/recommendations";
 import { DateRangePicker, DEFAULT_RANGE, type DateRange } from "@/components/DateRangePicker";
 import { KpiCard } from "@/components/KpiCard";
 import { cn } from "@/lib/utils";
@@ -348,11 +348,15 @@ function LineCard({ line, selected, onClick }: { line: ProdLine; selected: boole
   };
   const s = statusMap[line.status];
   const plantId = MD_LINES.find((l) => l.id === line.id)?.plantId;
-  const attain = line.outputTarget > 0 ? Math.min(1, line.outputNow / line.outputTarget) : 0;
+  // Output bar shows Passed / Produced (FPY-driven) — same shape as the Quality
+  // dashboard so the two reconcile when the user navigates between them.
+  const produced = line.outputNow;
+  const passed = Math.round(produced * line.quality);
+  const attain = produced > 0 ? Math.min(1, passed / produced) : 0;
   const attainPct = Math.round(attain * 100);
   const barTone =
-    attain >= 0.85 ? "bg-status-running"
-    : attain >= 0.6 ? "bg-status-warning"
+    attain >= 0.97 ? "bg-status-running"
+    : attain >= 0.95 ? "bg-status-warning"
     : "bg-status-down";
 
   return (
@@ -379,8 +383,8 @@ function LineCard({ line, selected, onClick }: { line: ProdLine; selected: boole
       </div>
       <div className="mt-3">
         <div className="flex items-baseline justify-between text-[10px] text-muted-foreground">
-          <span className="uppercase tracking-wider">Output</span>
-          <span className="num tabular-nums">{line.outputNow.toLocaleString()} / {line.outputTarget.toLocaleString()}</span>
+          <span className="uppercase tracking-wider">Passed</span>
+          <span className="num tabular-nums">{passed.toLocaleString()} / {produced.toLocaleString()}</span>
         </div>
         <div className="mt-1 h-1.5 rounded-full bg-muted/40 overflow-hidden">
           <div className={cn("h-full rounded-full transition-all", barTone)} style={{ width: `${attainPct}%` }} />
@@ -646,6 +650,8 @@ function RecommendTab({ plantId }: { plantId?: string }) {
     <RecommendationsTable
       title={`Top Productivity Recommendations · ${scope}`}
       rows={PRODUCTIVITY_RECS}
+      columns={PRODUCTIVITY_COLUMNS}
+      categoryLabel="OEE Area"
       plantId={plantId}
     />
   );

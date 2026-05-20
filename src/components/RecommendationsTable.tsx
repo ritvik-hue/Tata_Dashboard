@@ -1,49 +1,80 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { plantById } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
 
-/** Standard recommendation row used by every dashboard.
- *  Schema mirrors the FMCG safety incident format:
- *    ID · Plant · Timeline / Occurred On · Type · Description · Impact · Recommendation */
-export interface RecommendationRow {
+/** Minimum fields every recommendation row must carry. The data driving the
+ *  category filter is always `type`; everything else is dashboard-specific. */
+export interface RecRowBase {
   id: string;
   plantId: string;
-  occurredAt: string;
   type: string;
-  description: string;
-  impact: string;
-  recommendation: string;
   priority?: "urgent" | "high" | "med" | "low";
 }
 
-const PRIORITY_CLASS: Record<NonNullable<RecommendationRow["priority"]>, string> = {
+export interface RecColumn<T extends RecRowBase> {
+  key: string;
+  header: string;
+  cell: (row: T) => ReactNode;
+  /** Don't allow the cell to wrap (e.g. IDs, dates). */
+  noWrap?: boolean;
+  /** Minimum column width hint (Tailwind utility, e.g. "min-w-[220px]"). */
+  minWidthClass?: string;
+}
+
+export const PRIORITY_CLASS: Record<NonNullable<RecRowBase["priority"]>, string> = {
   urgent: "bg-status-down/15 text-status-down border-status-down/40",
   high:   "bg-status-down/10 text-status-down border-status-down/30",
   med:    "bg-status-warning/15 text-status-warning border-status-warning/40",
   low:    "bg-status-running/15 text-status-running border-status-running/40",
 };
 
-const PRIORITY_ORDER: NonNullable<RecommendationRow["priority"]>[] = ["urgent", "high", "med", "low"];
+const PRIORITY_ORDER: NonNullable<RecRowBase["priority"]>[] = ["urgent", "high", "med", "low"];
 
-export function RecommendationsTable({
+/** Standard ID cell shared across dashboards — mono ID + optional priority pill. */
+export function IdCell({ row }: { row: RecRowBase }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="num font-mono text-xs text-foreground">{row.id}</span>
+      {row.priority && (
+        <Badge variant="outline" className={cn("text-[9px] uppercase tracking-wider", PRIORITY_CLASS[row.priority])}>
+          {row.priority}
+        </Badge>
+      )}
+    </div>
+  );
+}
+
+/** Standard bullet-list cell — renders `• item` per array entry. */
+export function BulletList({ items }: { items: string[] }) {
+  return (
+    <ul className="space-y-1 leading-snug">
+      {items.map((it, i) => (
+        <li key={i} className="flex gap-1.5">
+          <span className="text-muted-foreground shrink-0">•</span>
+          <span>{it}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function RecommendationsTable<T extends RecRowBase>({
   title,
   rows,
   plantId,
-  idHeader = "Incident ID",
-  typeHeader = "Incident Type",
-  descriptionHeader = "Incident Description",
+  columns,
+  categoryLabel = "Category",
 }: {
   title: string;
-  rows: RecommendationRow[];
+  rows: T[];
   /** When provided, filters rows to this plant. Otherwise shows every plant's rows. */
   plantId?: string;
-  idHeader?: string;
-  typeHeader?: string;
-  descriptionHeader?: string;
+  columns: RecColumn<T>[];
+  /** Label for the type-chip filter row (e.g. "Category", "OEE Area", "Quality Issue"). */
+  categoryLabel?: string;
 }) {
-  // First narrow to the plant scope. Then category + priority filters operate on that scope.
   const scoped = useMemo(
     () => (plantId ? rows.filter((r) => r.plantId === plantId) : rows),
     [rows, plantId],
@@ -56,7 +87,7 @@ export function RecommendationsTable({
   }, [scoped]);
 
   const prioritiesPresent = useMemo(() => {
-    const set = new Set<NonNullable<RecommendationRow["priority"]>>();
+    const set = new Set<NonNullable<RecRowBase["priority"]>>();
     scoped.forEach((r) => { if (r.priority) set.add(r.priority); });
     return PRIORITY_ORDER.filter((p) => set.has(p));
   }, [scoped]);
@@ -73,6 +104,7 @@ export function RecommendationsTable({
   );
 
   const showPlantColumn = !plantId;
+  const colspan = columns.length + (showPlantColumn ? 1 : 0);
 
   return (
     <Card className="bg-surface">
@@ -88,7 +120,7 @@ export function RecommendationsTable({
         {/* Filters */}
         <div className="space-y-2">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[9px] uppercase tracking-[0.18em] text-muted-foreground w-20">Category</span>
+            <span className="text-[9px] uppercase tracking-[0.18em] text-muted-foreground w-20">{categoryLabel}</span>
             <FilterChip active={category === "all"} onClick={() => setCategory("all")} label="All" />
             {categories.map((c) => (
               <FilterChip key={c} active={category === c} onClick={() => setCategory(c)} label={c} />
@@ -110,45 +142,39 @@ export function RecommendationsTable({
           <table className="w-full text-sm">
             <thead>
               <tr className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground border-b border-border">
-                <th className="text-left font-medium py-2 pr-3 whitespace-nowrap">{idHeader}</th>
+                {columns.map((col) => (
+                  <th key={col.key} className={cn("text-left font-medium py-2 pr-3", col.noWrap && "whitespace-nowrap")}>
+                    {col.header}
+                  </th>
+                ))}
                 {showPlantColumn && <th className="text-left font-medium py-2 pr-3 whitespace-nowrap">Plant</th>}
-                <th className="text-left font-medium py-2 pr-3 whitespace-nowrap">Timeline / Occurred On</th>
-                <th className="text-left font-medium py-2 pr-3 whitespace-nowrap">{typeHeader}</th>
-                <th className="text-left font-medium py-2 pr-3">{descriptionHeader}</th>
-                <th className="text-left font-medium py-2 pr-3">Impact</th>
-                <th className="text-left font-medium py-2 pr-3">Dashboard Recommendation</th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((r) => (
                 <tr key={r.id} className="border-b border-border last:border-0 align-top hover:bg-sidebar-accent/30 transition">
-                  <td className="py-3 pr-3 whitespace-nowrap">
-                    <div className="flex items-center gap-2">
-                      <span className="num font-mono text-xs text-foreground">{r.id}</span>
-                      {r.priority && (
-                        <Badge variant="outline" className={cn("text-[9px] uppercase tracking-wider", PRIORITY_CLASS[r.priority])}>
-                          {r.priority}
-                        </Badge>
+                  {columns.map((col) => (
+                    <td
+                      key={col.key}
+                      className={cn(
+                        "py-3 pr-3 text-sm leading-snug",
+                        col.noWrap && "whitespace-nowrap",
+                        col.minWidthClass,
                       )}
-                    </div>
-                  </td>
+                    >
+                      {col.cell(r)}
+                    </td>
+                  ))}
                   {showPlantColumn && (
                     <td className="py-3 pr-3 whitespace-nowrap text-xs">
                       {plantById(r.plantId)?.name.replace(" Plant", "") ?? r.plantId}
                     </td>
                   )}
-                  <td className="py-3 pr-3 whitespace-nowrap text-muted-foreground text-xs">{r.occurredAt}</td>
-                  <td className="py-3 pr-3 whitespace-nowrap">
-                    <Badge variant="outline" className="text-[10px] uppercase tracking-wider">{r.type}</Badge>
-                  </td>
-                  <td className="py-3 pr-3 text-sm leading-snug min-w-[220px]">{r.description}</td>
-                  <td className="py-3 pr-3 text-sm text-muted-foreground leading-snug min-w-[160px]">{r.impact}</td>
-                  <td className="py-3 pr-3 text-sm leading-snug min-w-[260px]">{r.recommendation}</td>
                 </tr>
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={showPlantColumn ? 7 : 6} className="py-10 text-center text-sm text-muted-foreground">
+                  <td colSpan={colspan} className="py-10 text-center text-sm text-muted-foreground">
                     No recommendations match the current filters.
                   </td>
                 </tr>

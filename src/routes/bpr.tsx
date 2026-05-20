@@ -128,7 +128,11 @@ function BPRPage() {
             {list.map((b) => {
               const line = lineById(b.lineId);
               const isActive = b.id === activeBpr?.id;
-              const pct = Math.min(100, Math.round((b.actualQty / b.targetQty) * 100));
+              // Completed batches always render at 100% — closing a BPR means
+              // the run is finished even if actualQty rounds short of target.
+              const pct = b.status === "completed"
+                ? 100
+                : Math.min(100, Math.round((b.actualQty / b.targetQty) * 100));
               return (
                 <button
                   key={b.id}
@@ -210,26 +214,41 @@ function hashSeed(s: string) {
 
 function batchPerformance(bpr: BPRView, product: string) {
   const def = STANDARD_BY_PRODUCT[product] ?? STANDARD_BY_PRODUCT.Beverages;
-  // Actual time from start/end (UTC); fall back to standard if missing.
+  // Actual time from start/end (UTC); fall back to a small over-standard if
+  // endTime is missing so the standard < actual invariant always holds.
   const start = +new Date(bpr.startTime);
-  const end = bpr.endTime ? +new Date(bpr.endTime) : start + def.stdHours * 3600_000;
-  const actualHours = Math.max(0.5, (end - start) / 3600_000);
-  // Deterministic ±15% drift per batch so different SKUs read realistically.
-  const drift = 0.85 + hashSeed(bpr.id + "spd") * 0.25;
-  const actualSpeed = Math.round(def.stdSpeed * drift);
+  const fallbackEnd = start + def.stdHours * 1.1 * 3600_000;
+  const end = bpr.endTime ? +new Date(bpr.endTime) : fallbackEnd;
+  let actualHoursRaw = (end - start) / 3600_000;
+  // Invariant: actual time is always above standard time. Floor at std + 2%.
+  if (actualHoursRaw <= def.stdHours) actualHoursRaw = def.stdHours * 1.02;
+
+  // Single canonical deviation percentage — Batch Time and Line Speed are two
+  // views of the same "how far off standard" story, so both cards display the
+  // exact same number (time over % = speed under %). actualHours and
+  // actualSpeed are derived from devPct so the printed delta matches even
+  // after rounding.
+  const devPct = +(((actualHoursRaw - def.stdHours) / def.stdHours) * 100).toFixed(1);
+  const actualHours = +(def.stdHours * (1 + devPct / 100)).toFixed(1);
+  const actualSpeed = Math.max(1, Math.round(def.stdSpeed * (1 - devPct / 100)));
+
   return {
     stdHours: def.stdHours,
-    actualHours: +actualHours.toFixed(1),
+    actualHours,
     stdSpeed: def.stdSpeed,
     actualSpeed,
     speedUnit: def.unit,
+    devPct,
   };
 }
 
 function BPRDetail({ bpr, onMachineClick }: { bpr: BPRView; onMachineClick: (id: string) => void }) {
   const line = lineById(bpr.lineId);
   const isCompleted = bpr.status === "completed";
-  const pct = Math.min(100, Math.round((bpr.actualQty / bpr.targetQty) * 100));
+  // Same rule as the list card — a completed BPR is always rendered at 100%.
+  const pct = isCompleted
+    ? 100
+    : Math.min(100, Math.round((bpr.actualQty / bpr.targetQty) * 100));
   const machines = bpr.machines.map(machineById).filter(Boolean) as ReturnType<typeof machineById>[];
   const perf = isCompleted ? batchPerformance(bpr, bpr.product) : null;
 
@@ -278,12 +297,14 @@ function BPRDetail({ bpr, onMachineClick }: { bpr: BPRView; onMachineClick: (id:
           </div>
 
           {perf && (() => {
-            const timeOver = perf.actualHours > perf.stdHours;
-            const speedUnder = perf.actualSpeed < perf.stdSpeed;
+            // Both cards driven by the same canonical devPct so the displayed
+            // percentages match exactly. Time is over-standard, speed is under.
+            const timeOver = perf.devPct > 0;
+            const speedUnder = perf.devPct > 0;
             const timeTone = timeOver ? "text-status-down" : "text-status-running";
             const speedTone = speedUnder ? "text-status-down" : "text-status-running";
-            const timeDelta = perf.stdHours > 0 ? ((perf.actualHours - perf.stdHours) / perf.stdHours) * 100 : 0;
-            const speedDelta = perf.stdSpeed > 0 ? ((perf.actualSpeed - perf.stdSpeed) / perf.stdSpeed) * 100 : 0;
+            const timeDelta = perf.devPct;
+            const speedDelta = -perf.devPct;
             return (
               <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="rounded-md border border-border bg-card/60 p-3">
@@ -893,7 +914,7 @@ function ParamChart({ series, setpoint, setMin, setMax, ok, unit, startMs, endMs
         return (
           <g key={i}>
             <line x1={P} x2={W - P} y1={yy} y2={yy} stroke="currentColor" strokeOpacity="0.08" />
-            <text x={P - 4} y={yy + 3} textAnchor="end" className="fill-muted-foreground" style={{ fontSize: 9 }}>
+            <text x={P - 4} y={yy + 3} textAnchor="end" className="fill-muted-foreground" style={{ fontSize: 10 }}>
               {v.toFixed(v < 10 ? 1 : 0)}
             </text>
           </g>
@@ -907,13 +928,13 @@ function ParamChart({ series, setpoint, setMin, setMax, ok, unit, startMs, endMs
       />
       {/* setpoint line */}
       <line x1={P} x2={W - P} y1={y(setpoint)} y2={y(setpoint)} stroke="var(--primary)" strokeOpacity="0.6" strokeDasharray="4 4" />
-      <text x={W - P - 2} y={y(setpoint) - 3} textAnchor="end" className="fill-primary" style={{ fontSize: 9 }}>setpoint</text>
+      <text x={W - P - 2} y={y(setpoint) - 3} textAnchor="end" className="fill-primary" style={{ fontSize: 10 }}>setpoint</text>
 
       {/* x labels */}
       {[0, 0.5, 1].map((t, i) => {
         const xx = P + t * (W - P * 2);
         return (
-          <text key={i} x={xx} y={H - 6} textAnchor="middle" className="fill-muted-foreground" style={{ fontSize: 9 }}>
+          <text key={i} x={xx} y={H - 6} textAnchor="middle" className="fill-muted-foreground" style={{ fontSize: 10 }}>
             {fmtTime(new Date(startMs + t * (endMs - startMs)).toISOString())}
           </text>
         );

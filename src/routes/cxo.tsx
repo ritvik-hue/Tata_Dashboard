@@ -479,17 +479,17 @@ function PillarChart({ p, onDrill }: { p: Pillar; onDrill: DrillHandler }) {
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-            <XAxis dataKey="code" tick={{ fontSize: 9, fill: "var(--muted-foreground)" }} axisLine={false} tickLine={false} />
+            <XAxis dataKey="code" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} axisLine={false} tickLine={false} />
             <YAxis
               domain={p.chartYRange ? [p.chartYRange.min, p.chartYRange.max] : ["auto", "auto"]}
               tickFormatter={p.chartYFormat ?? ((v) => `${v}`)}
-              tick={{ fontSize: 9, fill: "var(--muted-foreground)" }}
+              tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
               axisLine={false}
               tickLine={false}
               width={34}
             />
             <Tooltip
-              contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 6, fontSize: 11, padding: "4px 8px" }}
+              contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 6, fontSize: 12, padding: "4px 8px" }}
               formatter={(v: number) => (p.chartYFormat ? p.chartYFormat(v) : v)}
               labelStyle={{ color: "var(--foreground)" }}
               cursor={{ fill: "var(--accent)", opacity: 0.1 }}
@@ -573,7 +573,7 @@ function PillarSparkline({ p }: { p: Pillar }) {
             <Tooltip
               contentStyle={{
                 background: "var(--popover)", border: "1px solid var(--border)",
-                borderRadius: 6, fontSize: 11, padding: "4px 8px",
+                borderRadius: 6, fontSize: 12, padding: "4px 8px",
               }}
               labelStyle={{ color: "var(--foreground)", fontWeight: 600 }}
               formatter={(v: number) => [p.chartYFormat ? p.chartYFormat(v) : v.toFixed(2), p.name]}

@@ -193,11 +193,11 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={oeeChartData} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="plant" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+                  <XAxis dataKey="plant" tick={{ fontSize: 12, fill: "var(--muted-foreground)" }} />
                   <YAxis
                     domain={[0, 1]}
                     tickFormatter={(v) => `${Math.round(v * 100)}%`}
-                    tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                    tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
                   />
                   <Tooltip
                     contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
@@ -383,8 +383,8 @@ function SinglePlantView({ plantId }: { plantId: string }) {
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                  <YAxis domain={[0.5, 1]} tickFormatter={(v) => `${Math.round(v * 100)}%`} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+                  <XAxis dataKey="label" tick={{ fontSize: 12, fill: "var(--muted-foreground)" }} />
+                  <YAxis domain={[0.5, 1]} tickFormatter={(v) => `${Math.round(v * 100)}%`} tick={{ fontSize: 12, fill: "var(--muted-foreground)" }} />
                   <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }} formatter={(v: number) => `${(v * 100).toFixed(1)}%`} />
                   <Area type="monotone" dataKey="OEE" stroke="var(--primary)" strokeWidth={2} fill="url(#g1)" />
                 </AreaChart>

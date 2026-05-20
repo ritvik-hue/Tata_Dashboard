@@ -23,7 +23,7 @@ import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { PlantSelector } from "@/components/PlantSelector";
 import { LineCarousel } from "@/components/LineCarousel";
 import { RecommendationsTable } from "@/components/RecommendationsTable";
-import { SUSTAINABILITY_RECS } from "@/data/recommendations";
+import { SUSTAINABILITY_RECS, STANDARD_COLUMNS } from "@/data/recommendations";
 import { cn } from "@/lib/utils";
 
 const search = z.object({ plant: z.string().optional(), line: z.string().optional() });
@@ -236,8 +236,8 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                <YAxis tickFormatter={(v) => v.toFixed(2)} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} domain={[1.3, 2.4]} />
+                <XAxis dataKey="month" tick={{ fontSize: 12, fill: "var(--muted-foreground)" }} />
+                <YAxis tickFormatter={(v) => v.toFixed(2)} tick={{ fontSize: 12, fill: "var(--muted-foreground)" }} domain={[1.3, 2.4]} />
                 <Tooltip
                   contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
                   formatter={(v: number) => `${v.toFixed(3)} tCO₂e/t`}
@@ -445,10 +445,10 @@ function SinglePlantView({ plantId }: { plantId: string }) {
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="day" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
-                  <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                  <XAxis dataKey="day" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+                  <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
                   <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} verticalAlign="bottom" height={24} iconType="circle" />
+                  <Legend wrapperStyle={{ fontSize: 12 }} verticalAlign="bottom" height={24} iconType="circle" />
                   <Area type="monotone" dataKey="Energy" name="Energy (kWh/kg)" stroke="var(--primary)" strokeWidth={2} fill="url(#gE)" />
                   <Area type="monotone" dataKey="Water"  name="Water (L/L)"      stroke="var(--status-warning)" strokeWidth={1.5} fill="url(#gW)" />
                 </AreaChart>
@@ -545,13 +545,13 @@ function SinglePlantView({ plantId }: { plantId: string }) {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={lineChart} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
-                <YAxis tickFormatter={(v) => v.toFixed(2)} tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+                <YAxis tickFormatter={(v) => v.toFixed(2)} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
                 <Tooltip
                   contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
                   formatter={(v: number) => `${v.toFixed(2)} kWh/kg`}
                 />
-                <ReferenceLine y={k.energy} stroke="var(--muted-foreground)" strokeDasharray="3 3" label={{ value: "plant avg", position: "right", fontSize: 9, fill: "var(--muted-foreground)" }} />
+                <ReferenceLine y={k.energy} stroke="var(--muted-foreground)" strokeDasharray="3 3" label={{ value: "plant avg", position: "right", fontSize: 10, fill: "var(--muted-foreground)" }} />
                 <Bar
                   dataKey="value"
                   radius={[3, 3, 0, 0]}
@@ -574,6 +574,7 @@ function SinglePlantView({ plantId }: { plantId: string }) {
       <RecommendationsTable
         title={`Top Sustainability Recommendations · ${plantById(plantId)?.name ?? "Plant"}`}
         rows={SUSTAINABILITY_RECS}
+        columns={STANDARD_COLUMNS}
         plantId={plantId}
       />
     </>
@@ -660,11 +661,11 @@ function SustainabilityAnalysisTab({ plantId }: { plantId?: string }) {
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={trend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="month" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
-                <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} domain={[1.0, 2.5]} />
-                <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} />
-                <Legend wrapperStyle={{ fontSize: 10 }} />
-                <ReferenceLine y={1.5} stroke="var(--status-running)" strokeDasharray="3 3" label={{ value: "2030 target", fontSize: 9, fill: "var(--muted-foreground)" }} />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+                <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} domain={[1.0, 2.5]} />
+                <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }} />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                <ReferenceLine y={1.5} stroke="var(--status-running)" strokeDasharray="3 3" label={{ value: "2030 target", fontSize: 10, fill: "var(--muted-foreground)" }} />
                 {plantsInScope.map((p, i) => (
                   <Line
                     key={p.id}
@@ -691,8 +692,8 @@ function SustainabilityAnalysisTab({ plantId }: { plantId?: string }) {
                   <Pie data={scopeSplit} dataKey="value" nameKey="name" innerRadius={38} outerRadius={66} paddingAngle={2}>
                     {scopeSplit.map((d, i) => <Cell key={i} fill={d.color} />)}
                   </Pie>
-                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} formatter={(v: number) => `${v}%`} />
-                  <Legend wrapperStyle={{ fontSize: 9 }} />
+                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }} formatter={(v: number) => `${v}%`} />
+                  <Legend wrapperStyle={{ fontSize: 10 }} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
@@ -706,9 +707,9 @@ function SustainabilityAnalysisTab({ plantId }: { plantId?: string }) {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={water} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="q" tick={{ fontSize: 9, fill: "var(--muted-foreground)" }} />
-                  <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} tickFormatter={(v) => `${v}`} />
-                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} formatter={(v: number) => `${v} L/L`} />
+                  <XAxis dataKey="q" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                  <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} tickFormatter={(v) => `${v}`} />
+                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }} formatter={(v: number) => `${v} L/L`} />
                   <Bar dataKey="value" fill="#00AAFF" radius={[3, 3, 0, 0]} barSize={28} />
                 </BarChart>
               </ResponsiveContainer>
@@ -750,6 +751,7 @@ function SustainabilityRecommendationsTab({ plantId }: { plantId?: string }) {
       <RecommendationsTable
         title={`Top Sustainability Recommendations · ${scope}`}
         rows={SUSTAINABILITY_RECS}
+        columns={STANDARD_COLUMNS}
         plantId={plantId}
       />
       {!plantId && (

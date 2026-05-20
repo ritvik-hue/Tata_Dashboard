@@ -20,7 +20,7 @@ import { LineCarousel } from "@/components/LineCarousel";
 import { KpiCard } from "@/components/KpiCard";
 import { QualityAnalysisTab } from "@/components/QualityAnalysis";
 import { RecommendationsTable } from "@/components/RecommendationsTable";
-import { QUALITY_RECS } from "@/data/recommendations";
+import { QUALITY_RECS, QUALITY_COLUMNS } from "@/data/recommendations";
 import { DateRangePicker, DEFAULT_RANGE, type DateRange } from "@/components/DateRangePicker";
 
 const qualitySearch = z.object({ plant: z.string().optional(), line: z.string().optional() });
@@ -74,6 +74,8 @@ function QualityPage() {
           <RecommendationsTable
             title={`Top Quality Recommendations · ${plantId ? plantById(plantId)?.name : "All Plants"}`}
             rows={QUALITY_RECS}
+            columns={QUALITY_COLUMNS}
+            categoryLabel="Quality Issue"
             plantId={plantId}
           />
         </TabsContent>
@@ -221,7 +223,7 @@ function AllPlantsLive({ onPickPlant }: { onPickPlant: (id: string) => void }) {
                     contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
                     formatter={(v: number) => v.toLocaleString()}
                   />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
@@ -429,7 +431,7 @@ function SinglePlantLive({ plantId }: { plantId: string }) {
                     contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }}
                     formatter={(v: number) => v.toLocaleString()}
                   />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
                 </PieChart>
               </ResponsiveContainer>
             </div>

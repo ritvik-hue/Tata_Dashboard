@@ -72,7 +72,7 @@ export function PlantTrendChart({
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
             <XAxis
               dataKey="label"
-              tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+              tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
               axisLine={false}
               tickLine={false}
               interval="preserveStartEnd"
@@ -81,7 +81,7 @@ export function PlantTrendChart({
             <YAxis
               domain={yDomain}
               tickFormatter={yFormat}
-              tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+              tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
               axisLine={false}
               tickLine={false}
               width={42}
@@ -91,7 +91,7 @@ export function PlantTrendChart({
                 background: "var(--popover)",
                 border: "1px solid var(--border)",
                 borderRadius: 8,
-                fontSize: 11,
+                fontSize: 12,
                 padding: "6px 10px",
               }}
               labelStyle={{ color: "var(--foreground)", fontWeight: 600, marginBottom: 4 }}
@@ -108,7 +108,7 @@ export function PlantTrendChart({
                 label={{
                   value: `${uclLabel} ${fmt(ucl)}`,
                   position: "right",
-                  fontSize: 9,
+                  fontSize: 10,
                   fill: "var(--status-down)",
                 }}
               />
@@ -123,7 +123,7 @@ export function PlantTrendChart({
                 label={{
                   value: `${lclLabel} ${fmt(lcl)}`,
                   position: "right",
-                  fontSize: 9,
+                  fontSize: 10,
                   fill: "var(--status-down)",
                 }}
               />

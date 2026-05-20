@@ -13,7 +13,7 @@ import { PlantRanking } from "@/components/PlantRanking";
 import { ParetoChart } from "@/components/ParetoChart";
 import { DateRangePicker, DEFAULT_RANGE, type DateRange } from "@/components/DateRangePicker";
 import { RecommendationsTable } from "@/components/RecommendationsTable";
-import { MAINTENANCE_RECS } from "@/data/recommendations";
+import { MAINTENANCE_RECS, STANDARD_COLUMNS } from "@/data/recommendations";
 import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { PlantSelector } from "@/components/PlantSelector";
 import { LineCarousel } from "@/components/LineCarousel";
@@ -763,9 +763,9 @@ function MaintenanceAnalysisTab({ plantId, tree }: { plantId?: string; tree: Row
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={eventTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="day" tick={{ fontSize: 9, fill: "var(--muted-foreground)" }} />
-                  <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} tickFormatter={(v) => `${v}`} />
-                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} formatter={(v: number) => `${v} events`} />
+                  <XAxis dataKey="day" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                  <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} tickFormatter={(v) => `${v}`} />
+                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }} formatter={(v: number) => `${v} events`} />
                   <Bar dataKey="events" fill="var(--chart-fill-amber)" radius={[3, 3, 0, 0]} barSize={8} />
                 </BarChart>
               </ResponsiveContainer>
@@ -800,6 +800,7 @@ function MaintenanceRecommendationsTab({ plantId }: { plantId?: string }) {
     <RecommendationsTable
       title={`Top Maintenance & Energy Recommendations · ${scope}`}
       rows={MAINTENANCE_RECS}
+      columns={STANDARD_COLUMNS}
       plantId={plantId}
     />
   );

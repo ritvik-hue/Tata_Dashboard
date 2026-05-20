@@ -384,15 +384,77 @@ const REPORTERS_BY_PLANT: Record<string, string[]> = {
   P5: ["M. Rao"],                              // Bangalore · Juices
 };
 
+// Machine-specific rejection-reason pools. Matched in declaration order; first
+// hit wins. Keeps the Pareto physically credible — a Roaster only logs colour
+// / aroma drift, a Pulveriser only logs particle-size issues, etc. Each list
+// is ordered roughly by frequency so the Pareto skew is realistic.
+const REJECTION_REASONS_BY_MACHINE: { match: RegExp; reasons: string[] }[] = [
+  // ── Masala ──
+  { match: /pulveris/i,                     reasons: ["Coarse particle", "Particle size off", "MD reject", "Foreign body"] },
+  { match: /hammer.?mill/i,                 reasons: ["Coarse particle", "Particle size off", "Foreign body"] },
+  { match: /roaster/i,                      reasons: ["Color drift", "Aroma off", "Off colour"] },
+  { match: /ribbon.?blender/i,              reasons: ["MD reject", "Allergen risk", "Foreign body", "Off colour"] },
+  { match: /sifter|spice.?cleaner/i,        reasons: ["Sieve breakthrough", "Particle size off", "Foreign body"] },
+  { match: /sachet.?packer|pouch.?packer/i, reasons: ["Underweight", "Pouch seal leak", "Date code missing", "Mis-label", "Moisture high · masala"] },
+  { match: /pouch.?sealer/i,                reasons: ["Pouch seal leak", "Date code missing"] },
+
+  // ── Beverages ──
+  { match: /carbon/i,                       reasons: ["Carbonation low", "Carbonation high", "Brix drift", "Brix off-spec"] },
+  { match: /(pet|bottle|glass|can).?filler/i, reasons: ["Fill level low", "Fill level high", "Underweight", "Pre-form burst"] },
+  { match: /pasteur/i,                      reasons: ["pH out of band", "Brix off-spec"] },
+  { match: /(rotary|crown|pump).?capper/i,  reasons: ["Cap torque drift", "Cap loose", "Cap tilt"] },
+  { match: /labell?er/i,                    reasons: ["Label skew", "Label bubble"] },
+  { match: /can.?seamer/i,                  reasons: ["Seam defect"] },
+  { match: /bottle.?washer/i,               reasons: ["Bottle scuff", "Foreign body"] },
+  { match: /date.?coder/i,                  reasons: ["Date code blur", "Date code missing"] },
+  { match: /ebi.?inspector/i,               reasons: ["Vision reject · bottle", "Bottle crack", "Bottle scuff"] },
+
+  // ── Cookies ──
+  { match: /tunnel.?oven|wafer.?oven/i,     reasons: ["Over-bake", "Under-bake", "Surface burn", "Off colour"] },
+  { match: /rotary.?moulder/i,              reasons: ["Underweight", "Hairline crack", "Broken biscuit", "Edge crack"] },
+  { match: /cooling.?tunnel/i,              reasons: ["Moisture high", "Moisture low"] },
+  { match: /wafer.?batter.?mixer/i,         reasons: ["Cream weight off", "Foreign body"] },
+  { match: /wafer.?cutter/i,                reasons: ["Wafer delamination", "Hairline crack"] },
+  { match: /cream.?spreader/i,              reasons: ["Cream weight off", "Cream squeeze-out"] },
+  { match: /spiral.?mixer/i,                reasons: ["Foreign body", "Off colour"] },
+  { match: /flow.?wrapper/i,                reasons: ["Vision reject · cookie", "Off colour"] },
+
+  // ── Soap ──
+  { match: /saponif/i,                      reasons: ["Soft bar", "Off colour", "Air void"] },
+  { match: /plodder/i,                      reasons: ["Edge crack", "Bar warp", "Surface bloom", "Air void"] },
+  { match: /stamping.?press/i,              reasons: ["Stamp mis-impression", "Stamp blur"] },
+  { match: /surfactant.?mixer/i,            reasons: ["Off colour", "Foreign body"] },
+  // "Wrapper" without a Flow prefix is the soap wrapper.
+  { match: /^wrapper$/i,                    reasons: ["Wrapper jam", "Wrapper tear"] },
+
+  // ── Packet juices ──
+  { match: /uht/i,                          reasons: ["Spoilage", "Tetra layer separation"] },
+  { match: /aseptic.?filler/i,              reasons: ["Leaker", "Seal leak", "H₂O₂ over-residual", "O₂ ingress"] },
+  { match: /tetra.?wrapper/i,               reasons: ["Carton seal misalign", "Carton crush"] },
+  { match: /juice.?press/i,                 reasons: ["Foreign body", "Off colour"] },
+  { match: /^blender$/i,                    reasons: ["Foreign body", "Off colour"] },
+
+  // ── Generic packing / QC (last — only match if nothing specific did) ──
+  { match: /check.?weigh/i,                 reasons: ["Underweight"] },
+  { match: /cartoner/i,                     reasons: ["Mis-label", "Date code missing"] },
+];
+
+function reasonsForMachine(machineName: string, product: string): string[] {
+  for (const { match, reasons } of REJECTION_REASONS_BY_MACHINE) {
+    if (match.test(machineName)) return reasons;
+  }
+  return REJECTION_REASONS_BY_PRODUCT[product] ?? REJECTION_REASONS_BY_PRODUCT.Beverages;
+}
+
 function generateRejectionEvents(): RejectionEvent[] {
   const out: RejectionEvent[] = [];
   let counter = 0;
   for (const m of MACHINES) {
     const line = LINES.find((l) => l.id === m.lineId);
     if (!line) continue;
-    // Pulveriser, Cartoner, Carbonator etc. don't reject much by themselves.
-    // Skip clearly non-pack lines from drowning the Pareto.
-    const reasons = REJECTION_REASONS_BY_PRODUCT[line.product] ?? REJECTION_REASONS_BY_PRODUCT.Beverages;
+    // Reason pool narrowed by machine type so the Pareto is physically credible
+    // (Roaster only logs colour/aroma drift, Pulveriser only logs particle issues, etc.).
+    const reasons = reasonsForMachine(m.name, line.product);
     const reporters = REPORTERS_BY_PLANT[line.plantId] ?? ["R. Kumar"];
     const rnd = makeRandom("rej-" + m.id);
     const count = 3 + Math.floor(rnd() * 6); // 3–8 events per machine
@@ -577,6 +639,7 @@ export const PLAN: PlanItem[] = [
   mkPlan({ id: "PL15", lineId: "L14", sku: "JUI-MIX-200",    skuName: "Mixed Fruit 200ml Tetra",      batchNo: "B240514-09", targetQty: 24000, actualQty: 17200, startTime: ago(310), endTime: inMin(95),  status: "active",  machineName: "Juice Line 2",      mould: "Mould 3", oee: 0.88, availability: 0.95, performance: 0.94, quality: 0.99 }),
   mkPlan({ id: "PL16", lineId: "L15", sku: "JUI-APL-200",    skuName: "Apple Pouch 200ml",            batchNo: "B240514-10", targetQty: 18000, actualQty: 11400, startTime: ago(220), endTime: inMin(130), status: "active",  machineName: "Pouch Juice Line",  mould: "Pouch 1", oee: 0.85, availability: 0.93, performance: 0.93, quality: 0.98 }),
   mkPlan({ id: "PL17", lineId: "L13", sku: "MAS-TRM-200",    skuName: "Turmeric Whole 200g",          batchNo: "B240514-11", targetQty: 8000,  actualQty: 5200,  startTime: ago(280), endTime: inMin(150), status: "active",  machineName: "Whole Spice Line",  mould: "Mould 1", oee: 0.71, availability: 0.83, performance: 0.89, quality: 0.96 }),
+  mkPlan({ id: "PL29", lineId: "L11", sku: "SOAP-TEA-250",   skuName: "Tea Tree Hand Wash 250ml",     batchNo: "B240514-22", targetQty: 16000, actualQty: 11200, startTime: ago(260), endTime: inMin(100), status: "active",  machineName: "Liquid Soap Line",  mould: "Mould 1", oee: 0.82, availability: 0.92, performance: 0.92, quality: 0.97 }),
 
   // ─── Delayed / aborted (problem batches) ───
   mkPlan({ id: "PL18", lineId: "L12", sku: "MAS-PRM-100",    skuName: "Premium Garam Masala 100g",    batchNo: "B240514-12", targetQty: 10000, actualQty: 2400,  startTime: ago(220), endTime: inMin(280), status: "delayed", machineName: "Masala Line 2",     mould: "Mould 5", oee: 0.42, availability: 0.58, performance: 0.81, quality: 0.90 }),
@@ -596,19 +659,40 @@ export const PLAN: PlanItem[] = [
   mkPlan({ id: "PL23", lineId: "L14", sku: "JUI-ORG-200",    skuName: "Orange Tetra 200ml",           batchNo: "B240514-21", targetQty: 22000, actualQty: 0,     startTime: inMin(150), endTime: inMin(560), status: "scheduled", machineName: "Juice Line 2"    }),
 
   // ─── Completed (today / yesterday) ───
-  mkPlan({ id: "PL10", lineId: "L1",  sku: "SOAP-NEEM-100",  skuName: "Neem Bath Soap 100g",          batchNo: "B240513-31", targetQty: 12000, actualQty: 12000, startTime: ago(900),  endTime: ago(540),  status: "completed", machineName: "Soap Line 1",     oee: 0.88, availability: 0.95, performance: 0.94, quality: 0.99 }),
-  mkPlan({ id: "PL11", lineId: "L3",  sku: "CKE-BUTTER-75",  skuName: "Butter Cookies 75g",           batchNo: "B240513-32", targetQty: 9000,  actualQty: 9000,  startTime: ago(820),  endTime: ago(420),  status: "completed", machineName: "Cookie Line 1",   mould: "Mould 3", oee: 0.85, availability: 0.94, performance: 0.93, quality: 0.97 }),
-  mkPlan({ id: "PL24", lineId: "L6",  sku: "BEV-COLA-250",   skuName: "Cola 250ml Can",               batchNo: "B240513-33", targetQty: 20000, actualQty: 20000, startTime: ago(960),  endTime: ago(580),  status: "completed", machineName: "Beverage Line 2", oee: 0.86, availability: 0.94, performance: 0.93, quality: 0.98 }),
-  mkPlan({ id: "PL25", lineId: "L10", sku: "SOAP-COCO-100",  skuName: "Coconut Bath Soap 100g",       batchNo: "B240513-34", targetQty: 11000, actualQty: 11000, startTime: ago(880),  endTime: ago(500),  status: "completed", machineName: "Soap Line 2",     oee: 0.87, availability: 0.94, performance: 0.94, quality: 0.99 }),
-  mkPlan({ id: "PL26", lineId: "L14", sku: "JUI-GUA-200",    skuName: "Guava 200ml Tetra",            batchNo: "B240513-35", targetQty: 22000, actualQty: 22000, startTime: ago(940),  endTime: ago(560),  status: "completed", machineName: "Juice Line 2",    oee: 0.89, availability: 0.96, performance: 0.94, quality: 0.99 }),
-  mkPlan({ id: "PL27", lineId: "L15", sku: "JUI-LITCHI-200", skuName: "Litchi Pouch 200ml",           batchNo: "B240513-36", targetQty: 18000, actualQty: 18000, startTime: ago(870),  endTime: ago(490),  status: "completed", machineName: "Pouch Juice Line",oee: 0.86, availability: 0.94, performance: 0.93, quality: 0.98 }),
-  mkPlan({ id: "PL28", lineId: "L4",  sku: "MAS-CHAT-50",    skuName: "Chaat Masala 50g",             batchNo: "B240513-37", targetQty: 12000, actualQty: 10800, startTime: ago(910),  endTime: ago(520),  status: "completed", machineName: "Masala Line 1",   oee: 0.72, availability: 0.84, performance: 0.89, quality: 0.96 }),
+  // Durations chosen so actual time > standard time for each product, matching
+  // BPR Timeline's standard-vs-actual rule (std hrs by product:
+  // Soap 9 · Cookies 8 · Beverages 10 · Packet Juices 11 · Masala 12).
+  // actualQty equals targetQty so completed plans render at 100% progress.
+  mkPlan({ id: "PL10", lineId: "L1",  sku: "SOAP-NEEM-100",  skuName: "Neem Bath Soap 100g",          batchNo: "B240513-31", targetQty: 12000, actualQty: 12000, startTime: ago(630),  endTime: ago(60),   status: "completed", machineName: "Soap Line 1",     oee: 0.88, availability: 0.95, performance: 0.94, quality: 0.99 }), // 9.5 hr vs std 9
+  mkPlan({ id: "PL11", lineId: "L3",  sku: "CKE-BUTTER-75",  skuName: "Butter Cookies 75g",           batchNo: "B240513-32", targetQty: 9000,  actualQty: 9000,  startTime: ago(585),  endTime: ago(45),   status: "completed", machineName: "Cookie Line 1",   mould: "Mould 3", oee: 0.85, availability: 0.94, performance: 0.93, quality: 0.97 }), // 9 hr vs std 8
+  mkPlan({ id: "PL24", lineId: "L6",  sku: "BEV-COLA-250",   skuName: "Cola 250ml Can",               batchNo: "B240513-33", targetQty: 20000, actualQty: 20000, startTime: ago(762),  endTime: ago(90),   status: "completed", machineName: "Beverage Line 2", oee: 0.86, availability: 0.94, performance: 0.93, quality: 0.98 }), // 11.2 hr vs std 10
+  mkPlan({ id: "PL25", lineId: "L10", sku: "SOAP-COCO-100",  skuName: "Coconut Bath Soap 100g",       batchNo: "B240513-34", targetQty: 11000, actualQty: 11000, startTime: ago(675),  endTime: ago(75),   status: "completed", machineName: "Soap Line 2",     oee: 0.87, availability: 0.94, performance: 0.94, quality: 0.99 }), // 10 hr vs std 9
+  mkPlan({ id: "PL26", lineId: "L14", sku: "JUI-GUA-200",    skuName: "Guava 200ml Tetra",            batchNo: "B240513-35", targetQty: 22000, actualQty: 22000, startTime: ago(810),  endTime: ago(60),   status: "completed", machineName: "Juice Line 2",    oee: 0.89, availability: 0.96, performance: 0.94, quality: 0.99 }), // 12.5 hr vs std 11
+  mkPlan({ id: "PL27", lineId: "L15", sku: "JUI-LITCHI-200", skuName: "Litchi Pouch 200ml",           batchNo: "B240513-36", targetQty: 18000, actualQty: 18000, startTime: ago(810),  endTime: ago(90),   status: "completed", machineName: "Pouch Juice Line",oee: 0.86, availability: 0.94, performance: 0.93, quality: 0.98 }), // 12 hr vs std 11
+  mkPlan({ id: "PL28", lineId: "L4",  sku: "MAS-CHAT-50",    skuName: "Chaat Masala 50g",             batchNo: "B240513-37", targetQty: 12000, actualQty: 12000, startTime: ago(885),  endTime: ago(45),   status: "completed", machineName: "Masala Line 1",   oee: 0.72, availability: 0.84, performance: 0.89, quality: 0.96 }), // 14 hr vs std 12
+  // Mumbai — fill remaining beverage lines (L2, L7)
+  mkPlan({ id: "PL30", lineId: "L2",  sku: "BEV-COLA-500",   skuName: "Cola 500ml PET",               batchNo: "B240513-38", targetQty: 18000, actualQty: 18000, startTime: ago(840),  endTime: ago(180),  status: "completed", machineName: "Beverage Line 1", mould: "Mould 2", oee: 0.85, availability: 0.93, performance: 0.93, quality: 0.98 }), // 11 hr vs std 10
+  mkPlan({ id: "PL31", lineId: "L7",  sku: "BEV-SODA-300",   skuName: "Soda Water 300ml Glass",       batchNo: "B240513-39", targetQty: 14000, actualQty: 14000, startTime: ago(870),  endTime: ago(180),  status: "completed", machineName: "Beverage Line 3", mould: "Bottle 1", oee: 0.83, availability: 0.92, performance: 0.92, quality: 0.98 }), // 11.5 hr vs std 10
+  // Indore — fill remaining cookie lines (L8, L9)
+  mkPlan({ id: "PL32", lineId: "L8",  sku: "CKE-BUT-150",    skuName: "Butter Cookies 150g Premium",  batchNo: "B240513-40", targetQty: 10000, actualQty: 10000, startTime: ago(660),  endTime: ago(120),  status: "completed", machineName: "Cookie Line 2",   mould: "Mould 4", oee: 0.84, availability: 0.93, performance: 0.92, quality: 0.97 }), // 9 hr vs std 8
+  mkPlan({ id: "PL33", lineId: "L9",  sku: "CKE-WAF-50",     skuName: "Choco Wafer 50g",              batchNo: "B240513-41", targetQty: 14000, actualQty: 14000, startTime: ago(690),  endTime: ago(120),  status: "completed", machineName: "Wafer Line",      mould: "Plate 1", oee: 0.78, availability: 0.89, performance: 0.91, quality: 0.96 }), // 9.5 hr vs std 8
+  // Nashik — fill remaining soap line (L11)
+  mkPlan({ id: "PL34", lineId: "L11", sku: "SOAP-LEM-250",   skuName: "Lemon Hand Wash 250ml",        batchNo: "B240513-42", targetQty: 16000, actualQty: 16000, startTime: ago(720),  endTime: ago(120),  status: "completed", machineName: "Liquid Soap Line",mould: "Mould 1", oee: 0.86, availability: 0.94, performance: 0.93, quality: 0.98 }), // 10 hr vs std 9
+  // Pune — fill remaining masala lines (L12, L13)
+  mkPlan({ id: "PL35", lineId: "L12", sku: "MAS-PRM-100",    skuName: "Premium Garam Masala 100g",    batchNo: "B240513-43", targetQty: 10000, actualQty: 10000, startTime: ago(900),  endTime: ago(60),   status: "completed", machineName: "Masala Line 2",   mould: "Mould 5", oee: 0.70, availability: 0.83, performance: 0.88, quality: 0.96 }), // 14 hr vs std 12
+  mkPlan({ id: "PL36", lineId: "L13", sku: "MAS-CARD-100",   skuName: "Cardamom Whole 100g",          batchNo: "B240513-44", targetQty: 8000,  actualQty: 8000,  startTime: ago(900),  endTime: ago(120),  status: "completed", machineName: "Whole Spice Line",mould: "Mould 1", oee: 0.74, availability: 0.85, performance: 0.89, quality: 0.97 }), // 13 hr vs std 12
+  // Bangalore — fill remaining juice line (L5)
+  mkPlan({ id: "PL37", lineId: "L5",  sku: "JUI-MNG-200",    skuName: "Mango Nectar 200ml Tetra",     batchNo: "B240513-45", targetQty: 20000, actualQty: 20000, startTime: ago(840),  endTime: ago(120),  status: "completed", machineName: "Juice Line 1",    mould: "Mould 2", oee: 0.87, availability: 0.94, performance: 0.94, quality: 0.98 }), // 12 hr vs std 11
 ];
 
-export const BPRS: BPR[] = LINES.map((line, i) => {
-  const plan = PLAN.find((p) => p.lineId === line.id && p.status === "active");
-  if (!plan) return null;
-  const machines = MACHINES.filter((m) => m.lineId === line.id).map((m) => m.id);
+// BPRs are derived from every in-progress plan (active + delayed), one BPR per
+// plan — not one per line. Keeps BPR Timeline aligned with Planning's "Active"
+// column which lumps both statuses. Lines with multiple in-progress batches
+// (rare but real) each get their own BPR row.
+export const BPRS: BPR[] = PLAN.filter((p) => p.status === "active" || p.status === "delayed").map((plan, i) => {
+  const line = LINES.find((l) => l.id === plan.lineId);
+  if (!line) return null;
+  const machines = MACHINES.filter((m) => m.lineId === plan.lineId).map((m) => m.id);
   const steps: BPRStep[] = [
     { step: 1, process: "RM Receiving", cat: "QC", ccp: false, checked: "COA, lot, weight", spec: "Per spec", corrective: "Quarantine", status: "ok", signedBy: "QA-1", signedAt: ago(360) },
     { step: 2, process: "Process Start", cat: "Prod", ccp: true, checked: "Setpoints, recipe", spec: "Recipe locked", corrective: "Re-verify", status: "ok", signedBy: plan.batchNo, signedAt: ago(340) },
@@ -618,7 +702,7 @@ export const BPRS: BPR[] = LINES.map((line, i) => {
     { step: 6, process: "Batch Release", cat: "QC", ccp: false, checked: "All CCPs signed, allergen swab", spec: "<1mg/kg", corrective: "Hold", status: "pending" },
   ];
   return {
-    id: `BPR-${plan.batchNo}`, batchNo: plan.batchNo, lineId: line.id, product: line.product, sku: plan.sku,
+    id: `BPR-${plan.batchNo}`, batchNo: plan.batchNo, lineId: plan.lineId, product: line.product, sku: plan.sku,
     startTime: plan.startTime, endTime: null, status: "active",
     operator: "R. Kumar", supervisor: "S. Patil", targetQty: plan.targetQty, actualQty: plan.actualQty,
     steps, machines,

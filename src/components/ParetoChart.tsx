@@ -55,28 +55,28 @@ export function ParetoChart({
       credits: { enabled: false },
       xAxis: {
         categories: rows.map((r) => r.label),
-        labels: { rotation: -30, style: { fontSize: "10px" } },
+        labels: { rotation: -30, style: { fontSize: "12px" } },
       },
       yAxis: [
-        { title: { text: valueAxisLabel, style: { fontSize: "10px" } }, labels: { style: { fontSize: "10px" } } },
+        { title: { text: valueAxisLabel, style: { fontSize: "12px" } }, labels: { style: { fontSize: "12px" } } },
         {
           opposite: true,
           min: 0,
           max: 100,
-          title: { text: "Cumulative %", style: { fontSize: "10px" } },
-          labels: { format: "{value}%", style: { fontSize: "10px" } },
+          title: { text: "Cumulative %", style: { fontSize: "12px" } },
+          labels: { format: "{value}%", style: { fontSize: "12px" } },
           plotLines: [{
             value: 80,
             color: "#8b5cf6",
             dashStyle: "Dash",
             width: 1,
-            label: { text: "80%", align: "right", style: { color: "#8b5cf6", fontSize: "10px" } },
+            label: { text: "80%", align: "right", style: { color: "#8b5cf6", fontSize: "12px" } },
             zIndex: 5,
           }],
         },
       ],
       tooltip: { shared: true },
-      legend: { enabled: true, itemStyle: { fontSize: "11px" } },
+      legend: { enabled: true, itemStyle: { fontSize: "12px" } },
       plotOptions: {
         column: { borderRadius: 3, pointPadding: 0.1 },
         series: onCategoryClick ? {
@@ -102,7 +102,7 @@ export function ParetoChart({
             enabled: true,
             format: "{y}",
             style: {
-              fontSize: "10px",
+              fontSize: "11px",
               textOutline: "none",
               color: "#e6e8ec",
               fontWeight: "500",

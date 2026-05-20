@@ -14,7 +14,7 @@ import { PageSkeleton, useInitialLoad } from "@/components/PageSkeleton";
 import { PLANTS, LINES, MACHINES, COST_BY_PLANT, lineById, plantById, plantTrend } from "@/lib/mock-data";
 import { PROD_LINES } from "@/data/production";
 import { RecommendationsTable } from "@/components/RecommendationsTable";
-import { COST_RECS } from "@/data/recommendations";
+import { COST_RECS, STANDARD_COLUMNS } from "@/data/recommendations";
 import { IndianRupee, Zap, Boxes, Users, Factory, TrendingUp, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -85,31 +85,54 @@ function machineCost(machineId: string): CostBreakdown {
   const machineCount = lineId ? MACHINES.filter((mm) => mm.lineId === lineId).length : 1;
   const units = lineId ? Math.round(lineMonthlyUnits(lineId) / Math.max(1, machineCount)) : 0;
   // Budget — anchored to the plant's published variance in COST_BY_PLANT so the
-  // Cost dashboard plant table reconciles with the CXO Cost insight (e.g. Pune
-  // +6.2% vs plan). Small per-machine noise leaves the plant aggregate intact.
+  // Cost dashboard plant table reconciles with the CXO Cost insight exactly.
+  // No per-machine noise: plant-aggregate variance = budgetVar to the decimal.
   const plantId = lineId ? LINES.find((l) => l.id === lineId)?.plantId : undefined;
   const plantVar = plantId ? COST_BY_PLANT[plantId]?.budgetVar ?? 0 : 0;
-  const noise = 0.97 + r(machineId + "cb", 0, 0.06);
-  const budgetFactor = (1 + plantVar / 100) * noise;
+  const budgetFactor = 1 + plantVar / 100;
   const budget = round(total / budgetFactor);
   return { energy, material, labor, overhead, total, units, budget };
 }
 
-/** Last-month numbers — deterministic per-machine multiplier so MTD vs last
- *  month produces a stable ±15% comparison. */
-function machineCostPrev(machineId: string): CostBreakdown {
+/** Per-machine RAW last-month numbers — anchored to COST_BY_PLANT per-category
+ *  variances with deterministic ±8% per-machine noise so individual machine
+ *  rows show realistic variation instead of all reading the same delta.
+ *
+ *  The plant aggregate is re-normalized in `plantCosts` below so the published
+ *  MoM (budgetVar / energyVar / materialVar / laborVar) is hit *exactly* at
+ *  the plant level even though per-machine numbers diverge from the average.
+ *  Internal-only — callers should consume `plantCosts.machines[i].prev`. */
+function machineCostPrevRaw(machineId: string): CostBreakdown {
   const c = machineCost(machineId);
-  const mult = (suffix: string) => 0.85 + r(machineId + suffix, 0, 0.30);
-  // Last month's units drift only ±5% (small production variation MoM) so the
-  // Cost / Unit MoM hint is driven by cost change, not synthetic volume swings.
-  const unitDrift = 0.95 + r(machineId + "pu", 0, 0.10);
+  const m = MACHINES.find((mm) => mm.id === machineId);
+  const lineId = m?.lineId ?? "";
+  const plantId = lineId ? LINES.find((l) => l.id === lineId)?.plantId : undefined;
+  const cost = plantId ? COST_BY_PLANT[plantId] : undefined;
+  const totalVar    = cost?.budgetVar   ?? 0;
+  const energyVar   = cost?.energyVar   ?? totalVar;
+  const materialVar = cost?.materialVar ?? totalVar;
+  const laborVar    = cost?.laborVar    ?? totalVar;
+
+  // Per-machine multiplicative noise (~0.92-1.08). Different seed per category
+  // so the four categories vary independently — machine A could be up 12% on
+  // energy but down 3% on material.
+  const noise = (suffix: string) => 0.92 + r(machineId + suffix, 0, 0.16);
+
+  const totalPrev    = (c.total    / (1 + totalVar    / 100)) * noise("pn");
+  const energyPrev   = (c.energy   / (1 + energyVar   / 100)) * noise("pne");
+  const materialPrev = (c.material / (1 + materialVar / 100)) * noise("pnm");
+  const laborPrev    = (c.labor    / (1 + laborVar    / 100)) * noise("pnl");
+  const overheadPrev = Math.max(0, totalPrev - energyPrev - materialPrev - laborPrev);
+
+  // Units drift kept small (±3%) so Cost/Unit MoM is dominated by cost change.
+  const unitDrift = 0.97 + r(machineId + "pu", 0, 0.06);
   return {
-    energy:   round(c.energy   * mult("pe")),
-    material: round(c.material * mult("pm")),
-    labor:    round(c.labor    * mult("pl")),
-    overhead: round(c.overhead * mult("po")),
-    total:    round(c.total    * mult("pt")),
-    units:    round(c.units    * unitDrift),
+    energy:   round(energyPrev),
+    material: round(materialPrev),
+    labor:    round(laborPrev),
+    overhead: round(overheadPrev),
+    total:    round(totalPrev),
+    units:    round(c.units * unitDrift),
     budget:   c.budget, // budget is the same across months
   };
 }
@@ -156,16 +179,67 @@ function CostPage() {
   const setPlant = (id: string | undefined) => navigate({ search: id ? { plant: id } : {} });
   const setLine = (id: string | undefined) => navigate({ search: id ? { plant: plantId, line: id } : { plant: plantId } });
 
-  // Build cost tree (current month + previous month for comparison hints)
+  // Build cost tree (current month + previous month for comparison hints).
+  // Per-machine prev uses raw deterministic noise so individual rows vary; the
+  // plant aggregate is normalized per category here so the headline MoM hits
+  // COST_BY_PLANT.budgetVar / energyVar / materialVar / laborVar exactly.
   const plantCosts = useMemo(() => PLANTS.map((p) => {
     const plantLines = LINES.filter((l) => l.plantId === p.id);
-    const lines = plantLines.map((l) => {
-      const machines = MACHINES.filter((m) => m.lineId === l.id);
-      const machineRows = machines.map((m) => ({
+    const allEntries = plantLines.flatMap((l) =>
+      MACHINES.filter((m) => m.lineId === l.id).map((m) => ({
         machine: m,
+        lineId: l.id,
         cost: machineCost(m.id),
-        prev: machineCostPrev(m.id),
-      }));
+        prevRaw: machineCostPrevRaw(m.id),
+      })),
+    );
+
+    const cost = COST_BY_PLANT[p.id];
+    const targetPrev = (curr: number, v: number) => curr / (1 + v / 100);
+
+    // Plant-level current totals per category.
+    const energyCurr   = allEntries.reduce((s, e) => s + e.cost.energy,   0);
+    const materialCurr = allEntries.reduce((s, e) => s + e.cost.material, 0);
+    const laborCurr    = allEntries.reduce((s, e) => s + e.cost.labor,    0);
+    const overheadCurr = allEntries.reduce((s, e) => s + e.cost.overhead, 0);
+    const totalCurr    = energyCurr + materialCurr + laborCurr + overheadCurr;
+
+    // Per-category targets driven by COST_BY_PLANT vars. Total is exact;
+    // overhead absorbs the residual so the four reconcile.
+    const totalTarget    = targetPrev(totalCurr,    cost?.budgetVar   ?? 0);
+    const energyTarget   = targetPrev(energyCurr,   cost?.energyVar   ?? 0);
+    const materialTarget = targetPrev(materialCurr, cost?.materialVar ?? 0);
+    const laborTarget    = targetPrev(laborCurr,    cost?.laborVar    ?? 0);
+    const overheadTarget = totalTarget - energyTarget - materialTarget - laborTarget;
+
+    // Raw sums and scale factors so each category aggregate lands on target.
+    const rawEnergy   = allEntries.reduce((s, e) => s + e.prevRaw.energy,   0);
+    const rawMaterial = allEntries.reduce((s, e) => s + e.prevRaw.material, 0);
+    const rawLabor    = allEntries.reduce((s, e) => s + e.prevRaw.labor,    0);
+    const rawOverhead = allEntries.reduce((s, e) => s + e.prevRaw.overhead, 0);
+    const sE = rawEnergy   > 0 ? energyTarget   / rawEnergy   : 1;
+    const sM = rawMaterial > 0 ? materialTarget / rawMaterial : 1;
+    const sL = rawLabor    > 0 ? laborTarget    / rawLabor    : 1;
+    const sO = rawOverhead > 0 ? overheadTarget / rawOverhead : 1;
+
+    const corrected = allEntries.map((e) => {
+      const energy   = Math.round(e.prevRaw.energy   * sE);
+      const material = Math.round(e.prevRaw.material * sM);
+      const labor    = Math.round(e.prevRaw.labor    * sL);
+      const overhead = Math.round(Math.max(0, e.prevRaw.overhead * sO));
+      const total    = energy + material + labor + overhead;
+      const prev: CostBreakdown = {
+        energy, material, labor, overhead, total,
+        units: e.prevRaw.units,
+        budget: e.prevRaw.budget,
+      };
+      return { machine: e.machine, lineId: e.lineId, cost: e.cost, prev };
+    });
+
+    const lines = plantLines.map((l) => {
+      const machineRows = corrected
+        .filter((c) => c.lineId === l.id)
+        .map(({ machine, cost: c, prev }) => ({ machine, cost: c, prev }));
       return {
         line: l,
         machines: machineRows,
@@ -173,6 +247,7 @@ function CostPage() {
         prev: aggregate(machineRows.map((mr) => mr.prev)),
       };
     });
+
     return {
       plant: p,
       lines,
@@ -688,6 +763,7 @@ function CostRecommendationsTab({ plantId }: { plantId?: string }) {
     <RecommendationsTable
       title={`Top Cost-saving Recommendations · ${scope}`}
       rows={COST_RECS}
+      columns={STANDARD_COLUMNS}
       plantId={plantId}
     />
   );

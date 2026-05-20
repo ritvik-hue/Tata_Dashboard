@@ -24,7 +24,7 @@ import { SafetyIncidentsModal, type IncidentCategory } from "@/components/Safety
 import { ParetoChart } from "@/components/ParetoChart";
 import { DateRangePicker, DEFAULT_RANGE, type DateRange } from "@/components/DateRangePicker";
 import { RecommendationsTable } from "@/components/RecommendationsTable";
-import { SAFETY_RECS } from "@/data/recommendations";
+import { SAFETY_RECS, STANDARD_COLUMNS } from "@/data/recommendations";
 import { cn } from "@/lib/utils";
 
 const search = z.object({ plant: z.string().optional(), line: z.string().optional() });
@@ -186,8 +186,8 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="month" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
-                  <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+                  <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
                   <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8 }} />
                   <Area type="monotone" dataKey="NearMiss" stroke="var(--status-running)" strokeWidth={2} fill="url(#gNear)" />
                 </AreaChart>
@@ -242,7 +242,7 @@ function AllPlantsView({ onPickPlant }: { onPickPlant: (id: string) => void }) {
         </CardContent>
       </Card>
 
-      <RecommendationsTable title="Top Safety Recommendations · All Plants" rows={SAFETY_RECS} />
+      <RecommendationsTable title="Top Safety Recommendations · All Plants" rows={SAFETY_RECS} columns={STANDARD_COLUMNS} />
     </>
   );
 }
@@ -388,7 +388,7 @@ function SinglePlantView({ plantId }: { plantId: string }) {
       <PillarStatusRow />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <RecommendationsTable title={`Top Safety Recommendations · ${plantById(plantId)?.name ?? "Plant"}`} rows={SAFETY_RECS} plantId={plantId} />
+        <RecommendationsTable title={`Top Safety Recommendations · ${plantById(plantId)?.name ?? "Plant"}`} rows={SAFETY_RECS} columns={STANDARD_COLUMNS} plantId={plantId} />
         <Card className="bg-surface">
           <CardHeader className="pb-2"><CardTitle className="text-sm">Open CAPA · Safety</CardTitle></CardHeader>
           <CardContent className="space-y-2">
@@ -578,11 +578,11 @@ function SafetyAnalysisTab({ plantId }: { plantId?: string }) {
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={ltifrTrend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="month" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
-                  <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} domain={[0, 2]} />
-                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 11 }} />
-                  <Legend wrapperStyle={{ fontSize: 10 }} />
-                  <ReferenceLine y={1} stroke="var(--status-warning)" strokeDasharray="3 3" label={{ value: "target", fontSize: 9, fill: "var(--muted-foreground)" }} />
+                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+                  <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} domain={[0, 2]} />
+                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <ReferenceLine y={1} stroke="var(--status-warning)" strokeDasharray="3 3" label={{ value: "target", fontSize: 10, fill: "var(--muted-foreground)" }} />
                   {PLANTS.map((p, i) => (
                     <Line key={p.id} type="monotone" dataKey={p.name.replace(" Plant", "")} stroke={lineColors[i]} strokeWidth={1.5} dot={false} />
                   ))}
@@ -654,6 +654,7 @@ function SafetyRecommendationsTab({ plantId }: { plantId?: string }) {
       <RecommendationsTable
         title={`Top Safety Recommendations · ${plantId ? plantById(plantId)?.name : "All Plants"}`}
         rows={SAFETY_RECS}
+        columns={STANDARD_COLUMNS}
         plantId={plantId}
       />
       <Card className="bg-surface">

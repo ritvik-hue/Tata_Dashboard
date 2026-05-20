@@ -864,7 +864,7 @@ function LineChart({ series, min, max, ok, unit, startMs, endMs }: { series: num
         return (
           <g key={i}>
             <line x1={P} x2={W - P} y1={yy} y2={yy} stroke="currentColor" strokeOpacity="0.08" />
-            <text x={P - 4} y={yy + 3} textAnchor="end" className="fill-muted-foreground" style={{ fontSize: 9 }}>
+            <text x={P - 4} y={yy + 3} textAnchor="end" className="fill-muted-foreground" style={{ fontSize: 10 }}>
               {v.toFixed(v < 10 ? 1 : 0)}{unit}
             </text>
           </g>
@@ -873,7 +873,7 @@ function LineChart({ series, min, max, ok, unit, startMs, endMs }: { series: num
       {[0, 0.5, 1].map((t, i) => {
         const xx = P + t * (W - P * 2);
         return (
-          <text key={i} x={xx} y={H - 6} textAnchor="middle" className="fill-muted-foreground" style={{ fontSize: 9 }}>
+          <text key={i} x={xx} y={H - 6} textAnchor="middle" className="fill-muted-foreground" style={{ fontSize: 10 }}>
             {fmtAxisTime(startMs + t * (endMs - startMs))}
           </text>
         );
