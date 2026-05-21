@@ -482,10 +482,13 @@ function PillarChart({ p, onDrill }: { p: Pillar; onDrill: DrillHandler }) {
   return (
     // Explicit fixed chart height on iPad sizes (h-32 = 128px) so the chart
     // can't get squeezed to 0 by sibling components in a height-locked layout.
-    // Desktop (xl+) keeps the original flex-1 behaviour for full-height fill.
+    // Desktop (xl+) keeps flex-1 behaviour with a min-h floor — at >125%
+    // zoom the other pillar parts grow taller and could starve the flex-1
+    // chart to 0, so min-h-[7.5rem] guarantees the chart stays visible even
+    // if the pillar's bottom content gets clipped.
     <div className="flex flex-col gap-1 xl:flex-1 xl:min-h-0">
       <div className="text-[10px] text-muted-foreground font-medium">{p.chartTitle}</div>
-      <div className="h-32 xl:h-auto xl:flex-1 xl:min-h-0 relative">
+      <div className="h-32 xl:h-auto xl:flex-1 xl:min-h-[7.5rem] relative">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
