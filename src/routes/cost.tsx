@@ -707,7 +707,7 @@ function CostAnalysisTab({
 
   return (
     <>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card className="bg-surface">
           <CardHeader className="pb-2"><CardTitle className="text-sm">Cost mix · {scopeName}</CardTitle></CardHeader>
           <CardContent>

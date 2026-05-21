@@ -107,12 +107,17 @@ function RootComponent() {
         <PersonaProvider>
           <ShiftProvider>
             <PersonaLandingRedirect />
-            <div className="flex min-h-screen w-full bg-background text-foreground">
+            {/* h-full (= 100% of body, which is 100% of html, which is iframe
+                viewport height) — works identically standalone and inside an
+                iframe, where 100vh would create a feedback loop if the iframe
+                is auto-sized to content. overflow-hidden + min-h-0 below
+                terminate the flex chain so ResizeObserver can't ratchet. */}
+            <div className="flex h-full w-full bg-background text-foreground overflow-hidden">
               <AppSidebar collapsed={collapsed} />
-              <div className="flex-1 flex flex-col min-w-0">
+              <div className="flex-1 flex flex-col min-w-0 min-h-0">
                 <Header collapsed={collapsed} onToggle={toggle} />
                 <Breadcrumb />
-                <main className="flex-1 min-w-0">
+                <main className="flex-1 min-w-0 min-h-0 overflow-y-auto">
                   <Outlet />
                 </main>
               </div>

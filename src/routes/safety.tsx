@@ -387,7 +387,7 @@ function SinglePlantView({ plantId }: { plantId: string }) {
 
       <PillarStatusRow />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <RecommendationsTable title={`Top Safety Recommendations · ${plantById(plantId)?.name ?? "Plant"}`} rows={SAFETY_RECS} columns={STANDARD_COLUMNS} plantId={plantId} />
         <Card className="bg-surface">
           <CardHeader className="pb-2"><CardTitle className="text-sm">Open CAPA · Safety</CardTitle></CardHeader>
@@ -468,7 +468,7 @@ function LiveSignalsRow({ plantId }: { plantId: string }) {
   const sprinklerBar = +(7.4 - (seed % 4) * 0.1).toFixed(1);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <Card className="bg-surface">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm">Gas Detection</CardTitle>

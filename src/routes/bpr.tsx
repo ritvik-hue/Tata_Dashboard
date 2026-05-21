@@ -839,7 +839,7 @@ function ProcessParameters({ machine, bpr }: { machine: NonNullable<ReturnType<t
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {computed.map(({ p, series, setpoint, setMin, setMax, avg, dev, outOfSpecCount }) => (
           <Card key={p.name} className="bg-surface">
             <CardHeader className="pb-2">
@@ -961,7 +961,7 @@ function ParamsSkeleton() {
       <div className="grid grid-cols-3 gap-3">
         {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-16 rounded-md" />)}
       </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="rounded-md border border-border bg-surface p-4 space-y-3">
             <div className="flex justify-between"><Skeleton className="h-3 w-24" /><Skeleton className="h-3 w-16" /></div>

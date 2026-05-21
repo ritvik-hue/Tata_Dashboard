@@ -360,17 +360,18 @@ function CXODashboard() {
   const month = new Date().toLocaleString("default", { month: "long", year: "numeric" });
 
   return (
-    // h (not min-h) caps the page at viewport height — without this the grid
-    // could feed back into the ResponsiveContainer's ResizeObserver and the
-    // pillar tiles would ratchet taller on every reflow.
-    <div className="p-3 flex flex-col gap-2 h-[calc(100vh-3.5rem)] overflow-hidden">
+    // h-full inherits main's computed height (which is viewport minus header
+    // and breadcrumb, exactly). This is the only ancestor with an explicit
+    // height, so the Recharts ResponsiveContainer chain terminates cleanly
+    // and no ResizeObserver feedback loop can ratchet the page taller.
+    <div className="p-3 flex flex-col gap-2 h-full">
       <div className="flex items-center gap-3 flex-wrap">
         <h1 className="text-base font-semibold tracking-tight">CXO Operations</h1>
         <span className="text-xs text-muted-foreground">{month} · {PLANTS.length} plants</span>
         <StatusLegend />
       </div>
 
-      <div className="grid grid-cols-5 auto-rows-fr gap-2 items-stretch flex-1 min-h-0">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 auto-rows-fr gap-2 items-stretch flex-1 min-h-0">
         {pillars.map((p) => (
           <PillarColumn key={p.id} pillar={p} onDrill={(code) => drillTo(p.id, code)} />
         ))}
@@ -479,11 +480,12 @@ function PillarHero({ p, onDrill }: { p: Pillar; onDrill: DrillHandler }) {
 function PillarChart({ p, onDrill }: { p: Pillar; onDrill: DrillHandler }) {
   const data = p.plants.map((pl) => ({ code: pl.code, value: pl.value, fill: STATUS_TOKEN[pl.status] }));
   return (
-    // min-h-0 on both wrappers lets the flex container shrink below the
-    // ResponsiveContainer's reported height instead of ratcheting outward.
-    <div className="flex flex-col gap-1 flex-1 min-h-0">
+    // Explicit fixed chart height on iPad sizes (h-32 = 128px) so the chart
+    // can't get squeezed to 0 by sibling components in a height-locked layout.
+    // Desktop (xl+) keeps the original flex-1 behaviour for full-height fill.
+    <div className="flex flex-col gap-1 xl:flex-1 xl:min-h-0">
       <div className="text-[10px] text-muted-foreground font-medium">{p.chartTitle}</div>
-      <div className="flex-1 min-h-0 relative">
+      <div className="h-32 xl:h-auto xl:flex-1 xl:min-h-0 relative">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -520,15 +522,18 @@ function PillarChart({ p, onDrill }: { p: Pillar; onDrill: DrillHandler }) {
 
 function PillarSubChips({ chips }: { chips: SubChip[] }) {
   return (
-    <div className="grid grid-cols-2 gap-1.5 shrink-0">
+    // iPad / iPad Pro all orientations (default..lg) stack chips one-per-row
+    // so each label/value gets the full pillar width — the 3-col tile is too
+    // narrow for a 2×2 grid. Desktop (xl+, ≥1280px) returns to the 2×2 grid.
+    <div className="grid grid-cols-1 xl:grid-cols-2 gap-1.5 shrink-0">
       {chips.map((c) => (
         <div
           key={c.label}
-          className="rounded border border-border bg-background/40 px-2 py-1.5 min-w-0"
+          className="rounded border border-border bg-background/40 px-2 py-1.5 min-w-0 flex items-center justify-between gap-2 xl:block"
           title={c.label}
         >
-          <div className="text-[9px] uppercase tracking-wider text-muted-foreground truncate">{c.label}</div>
-          <div className="num text-sm font-semibold tabular-nums leading-tight mt-0.5">{c.value}</div>
+          <div className="text-[9px] uppercase tracking-wider text-muted-foreground truncate xl:mb-0.5">{c.label}</div>
+          <div className="num text-sm font-semibold tabular-nums leading-tight">{c.value}</div>
         </div>
       ))}
     </div>

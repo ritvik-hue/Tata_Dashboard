@@ -388,7 +388,7 @@ function PlanDetail({ plan }: { plan: PlanItem }) {
               </Section>
 
               <Section title="Machine Snapshot">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                   {machines.map((m) => (
                     <div key={m.id} className="rounded-md border border-border bg-card p-3">
                       <div className="flex items-center justify-between">

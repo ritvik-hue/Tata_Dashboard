@@ -760,7 +760,7 @@ function MaintenanceAnalysisTab({ plantId, tree }: { plantId?: string; tree: Row
 
   return (
     <>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card className="bg-surface">
           <CardHeader className="pb-2"><CardTitle className="text-sm">Top 10 Downtime Contributors · {scope}</CardTitle></CardHeader>
           <CardContent>

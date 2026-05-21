@@ -193,6 +193,11 @@
      Tailwind text utility scales up proportionally. Layouts use the same
      spacing/widths so the aesthetic holds. */
   html { font-size: 17px; }
+  /* height: 100% on html/body lets the app shell anchor its height with h-full
+     instead of 100vh. Inside an iframe, 100vh can be ambiguous (creates a
+     feedback loop if the iframe is auto-sized to content), but h-full simply
+     reads the iframe's pixel height which is always defined. */
+  html, body { height: 100%; }
   html, body { background-color: var(--color-background); color: var(--color-foreground); font-family: var(--font-sans); }
   .num, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
