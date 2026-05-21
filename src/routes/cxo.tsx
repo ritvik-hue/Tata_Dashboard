@@ -360,18 +360,21 @@ function CXODashboard() {
   const month = new Date().toLocaleString("default", { month: "long", year: "numeric" });
 
   return (
-    // h-full inherits main's computed height (which is viewport minus header
-    // and breadcrumb, exactly). This is the only ancestor with an explicit
-    // height, so the Recharts ResponsiveContainer chain terminates cleanly
-    // and no ResizeObserver feedback loop can ratchet the page taller.
-    <div className="p-3 flex flex-col gap-2 h-full">
+    // min-h-full lets the page fill the viewport at 100% zoom (single row
+    // stretches with auto-rows 1fr) but also grow taller than the viewport
+    // when content can't compress further (e.g. at 125%+ zoom on a small
+    // viewport), so main's overflow-y-auto can scroll. The row uses
+    // minmax(min-content, 1fr) so each tile reserves its intrinsic content
+    // height as a floor; when that floor exceeds available space the row
+    // pushes the page taller instead of clipping.
+    <div className="p-3 flex flex-col gap-2 min-h-full">
       <div className="flex items-center gap-3 flex-wrap">
         <h1 className="text-base font-semibold tracking-tight">CXO Operations</h1>
         <span className="text-xs text-muted-foreground">{month} · {PLANTS.length} plants</span>
         <StatusLegend />
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 auto-rows-fr gap-2 items-stretch flex-1 min-h-0">
+      <div className="grid grid-cols-2 md:grid-cols-4 sm:grid-cols-3 lg:grid-cols-5 auto-rows-[minmax(min-content,_1fr)] gap-2 items-stretch flex-1 min-h-0">
         {pillars.map((p) => (
           <PillarColumn key={p.id} pillar={p} onDrill={(code) => drillTo(p.id, code)} />
         ))}
@@ -404,10 +407,14 @@ function StatusLegend() {
 
 function PillarColumn({ pillar, onDrill }: { pillar: Pillar; onDrill: DrillHandler }) {
   return (
-    // overflow-hidden + min-w-0 + min-h-0 lets the flex column actually
-    // contain the chart's ResponsiveContainer instead of letting it push the
-    // tile taller through a ResizeObserver feedback loop.
-    <div className="flex flex-col gap-2 bg-card border border-border rounded-lg p-3 min-w-0 min-h-0 h-full overflow-hidden group">
+    // min-h-full so the tile fills its row at 100% zoom (single-row grid
+    // stretches to viewport) AND grows past the row when content's intrinsic
+    // height exceeds the row's 1fr share (e.g. at 125%+ zoom on smaller
+    // viewports). Growth bubbles up: pillar > row > grid > page wrapper >
+    // main's overflow-y-auto, which then scrolls. No overflow-hidden so
+    // content can never be clipped — chart now uses a fixed pixel height
+    // (no flex-1) so it can't drive a ResizeObserver feedback loop.
+    <div className="flex flex-col gap-2 bg-card border border-border rounded-lg p-3 min-w-0 min-h-full group">
       <PillarHead p={pillar} onDrill={onDrill} />
       <PillarHero p={pillar} onDrill={onDrill} />
       <PillarSparkline p={pillar} />
@@ -468,11 +475,15 @@ function PillarHero({ p, onDrill }: { p: Pillar; onDrill: DrillHandler }) {
       title={`Open ${p.name} dashboard · all plants`}
     >
       <div className="flex items-baseline gap-1.5 flex-wrap">
-        <span className={cn("num text-5xl font-semibold tracking-tight leading-none", colorCls)}>{p.heroValue}</span>
-        <span className="text-base text-muted-foreground">{p.heroUnit}</span>
+        <span className={cn("num text-4xl font-semibold tracking-tight leading-none", colorCls)}>{p.heroValue}</span>
+        <span className="text-sm text-muted-foreground">{p.heroUnit}</span>
       </div>
-      <div className="text-sm text-muted-foreground mt-2 leading-snug">{p.heroLabel}</div>
-      <div className="text-xs text-muted-foreground mt-1 leading-snug">{p.heroDelta}</div>
+      {/* text-xs heroLabel keeps every tile to a single line so the chart band
+          below starts at the same y across all five pillars (Safety's
+          "Group incidents · last 30 days" used to wrap to 2 lines at text-sm
+          and shift everything below down). */}
+      <div className="text-xs text-muted-foreground mt-1.5 leading-snug truncate">{p.heroLabel}</div>
+      <div className="text-[11px] text-muted-foreground mt-0.5 leading-snug truncate">{p.heroDelta}</div>
     </button>
   );
 }
@@ -480,15 +491,14 @@ function PillarHero({ p, onDrill }: { p: Pillar; onDrill: DrillHandler }) {
 function PillarChart({ p, onDrill }: { p: Pillar; onDrill: DrillHandler }) {
   const data = p.plants.map((pl) => ({ code: pl.code, value: pl.value, fill: STATUS_TOKEN[pl.status] }));
   return (
-    // Explicit fixed chart height on iPad sizes (h-32 = 128px) so the chart
-    // can't get squeezed to 0 by sibling components in a height-locked layout.
-    // Desktop (xl+) keeps flex-1 behaviour with a min-h floor — at >125%
-    // zoom the other pillar parts grow taller and could starve the flex-1
-    // chart to 0, so min-h-[7.5rem] guarantees the chart stays visible even
-    // if the pillar's bottom content gets clipped.
-    <div className="flex flex-col gap-1 xl:flex-1 xl:min-h-0">
+    // Fixed chart height at all breakpoints — no flex-1. A definite pixel
+    // height means Recharts ResponsiveContainer reports a stable size to its
+    // child and can't enter a feedback loop with its parent. Slightly taller
+    // at lg+ (h-36 = 144px) so the bar chart breathes on desktop while
+    // staying compact at iPad widths (h-32 = 128px).
+    <div className="flex flex-col gap-1">
       <div className="text-[10px] text-muted-foreground font-medium">{p.chartTitle}</div>
-      <div className="h-32 xl:h-auto xl:flex-1 xl:min-h-[7.5rem] relative">
+      <div className="h-32 lg:h-36 relative">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -525,18 +535,19 @@ function PillarChart({ p, onDrill }: { p: Pillar; onDrill: DrillHandler }) {
 
 function PillarSubChips({ chips }: { chips: SubChip[] }) {
   return (
-    // iPad / iPad Pro all orientations (default..lg) stack chips one-per-row
-    // so each label/value gets the full pillar width — the 3-col tile is too
-    // narrow for a 2×2 grid. Desktop (xl+, ≥1280px) returns to the 2×2 grid.
-    <div className="grid grid-cols-1 xl:grid-cols-2 gap-1.5 shrink-0">
+    // Always 2×2 grid, every breakpoint. Block layout inside each chip puts
+    // the label on top and the value below for consistent alignment across
+    // chips regardless of value length. Compact padding + text-xs value so
+    // the chip band stays short and the chart band above gets more room.
+    <div className="grid grid-cols-2 gap-1 shrink-0">
       {chips.map((c) => (
         <div
           key={c.label}
-          className="rounded border border-border bg-background/40 px-2 py-1.5 min-w-0 flex items-center justify-between gap-2 xl:block"
+          className="rounded border border-border bg-background/40 px-1.5 py-1 min-w-0"
           title={c.label}
         >
-          <div className="text-[9px] uppercase tracking-wider text-muted-foreground truncate xl:mb-0.5">{c.label}</div>
-          <div className="num text-sm font-semibold tabular-nums leading-tight">{c.value}</div>
+          <div className="text-[9px] uppercase tracking-wider text-muted-foreground truncate mb-0.5">{c.label}</div>
+          <div className="num text-xs font-semibold tabular-nums leading-tight truncate">{c.value}</div>
         </div>
       ))}
     </div>
