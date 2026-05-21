@@ -360,14 +360,17 @@ function CXODashboard() {
   const month = new Date().toLocaleString("default", { month: "long", year: "numeric" });
 
   return (
-    <div className="p-3 flex flex-col gap-2 min-h-[calc(100vh-3.5rem)]">
+    // h (not min-h) caps the page at viewport height — without this the grid
+    // could feed back into the ResponsiveContainer's ResizeObserver and the
+    // pillar tiles would ratchet taller on every reflow.
+    <div className="p-3 flex flex-col gap-2 h-[calc(100vh-3.5rem)] overflow-hidden">
       <div className="flex items-center gap-3 flex-wrap">
         <h1 className="text-base font-semibold tracking-tight">CXO Operations</h1>
         <span className="text-xs text-muted-foreground">{month} · {PLANTS.length} plants</span>
         <StatusLegend />
       </div>
 
-      <div className="grid grid-cols-5 auto-rows-fr gap-2 items-stretch flex-1">
+      <div className="grid grid-cols-5 auto-rows-fr gap-2 items-stretch flex-1 min-h-0">
         {pillars.map((p) => (
           <PillarColumn key={p.id} pillar={p} onDrill={(code) => drillTo(p.id, code)} />
         ))}
@@ -400,7 +403,10 @@ function StatusLegend() {
 
 function PillarColumn({ pillar, onDrill }: { pillar: Pillar; onDrill: DrillHandler }) {
   return (
-    <div className="flex flex-col gap-2 bg-card border border-border rounded-lg p-3 min-w-0 h-full group">
+    // overflow-hidden + min-w-0 + min-h-0 lets the flex column actually
+    // contain the chart's ResponsiveContainer instead of letting it push the
+    // tile taller through a ResizeObserver feedback loop.
+    <div className="flex flex-col gap-2 bg-card border border-border rounded-lg p-3 min-w-0 min-h-0 h-full overflow-hidden group">
       <PillarHead p={pillar} onDrill={onDrill} />
       <PillarHero p={pillar} onDrill={onDrill} />
       <PillarSparkline p={pillar} />
@@ -473,9 +479,11 @@ function PillarHero({ p, onDrill }: { p: Pillar; onDrill: DrillHandler }) {
 function PillarChart({ p, onDrill }: { p: Pillar; onDrill: DrillHandler }) {
   const data = p.plants.map((pl) => ({ code: pl.code, value: pl.value, fill: STATUS_TOKEN[pl.status] }));
   return (
-    <div className="flex flex-col gap-1 flex-1 min-h-[8rem]">
+    // min-h-0 on both wrappers lets the flex container shrink below the
+    // ResponsiveContainer's reported height instead of ratcheting outward.
+    <div className="flex flex-col gap-1 flex-1 min-h-0">
       <div className="text-[10px] text-muted-foreground font-medium">{p.chartTitle}</div>
-      <div className="flex-1 min-h-[7rem]">
+      <div className="flex-1 min-h-0 relative">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
