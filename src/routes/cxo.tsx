@@ -742,7 +742,6 @@ function PillarChart({ p, onDrill }: { p: Pillar; onDrill: DrillHandler }) {
   return (
     <ColumnChart
       title={p.chartTitle}
-      titleSize="Small"
       categories={categories}
       series={[
         {
@@ -752,7 +751,7 @@ function PillarChart({ p, onDrill }: { p: Pillar; onDrill: DrillHandler }) {
         },
       ]}
       showLegend={false}
-      onCategoryClick={(code) => onDrill(code)}
+      onPointClick={(ctx) => onDrill(ctx.category)}
     />
   );
 }
@@ -801,7 +800,6 @@ function PillarSparkline({ p }: { p: Pillar }) {
   return (
     <AreaChart
       title="Last 7 days"
-      titleSize="Small"
       categories={categories}
       series={[
         {

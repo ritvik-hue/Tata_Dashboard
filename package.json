@@ -21,7 +21,7 @@
   "dependencies": {
     "@cloudflare/vite-plugin": "^1.25.5",
     "@emotion/react": "^11.14.0",
-    "@faclon-labs/design-sdk": "^0.6.2",
+    "@faclon-labs/design-sdk": "^0.6.3",
     "@fontsource-variable/noto-sans": "^5.2.10",
     "@hookform/resolvers": "^5.2.2",
     "@table-library/react-table-library": "^4.1.15",
