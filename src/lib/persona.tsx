@@ -13,7 +13,7 @@ export const PERSONAS: Record<Persona, PersonaConfig> = {
   cxo: {
     label: "CXO",
     description: "Executive · all dashboards",
-    defaultRoute: "/cxo",
+    defaultRoute: "/",
     allowed: new Set([
       "/cxo", "/", "/planning", "/downtime", "/rejection", "/bpr",
       "/production", "/quality", "/maintenance", "/cost", "/sustainability", "/safety",

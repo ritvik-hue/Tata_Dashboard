@@ -1,14 +1,11 @@
+import { ButtonGroup } from "@faclon-labs/design-sdk/ButtonGroup";
+import { Button } from "@faclon-labs/design-sdk/Button";
 import { LINES } from "@/lib/mock-data";
-import { cn } from "@/lib/utils";
 
-/**
- * Toggle-pill selector for picking a line within a plant. Mirrors PlantSelector.
- */
 export function LineSelector({
   plantId,
   value,
   onChange,
-  label = "Line",
 }: {
   plantId: string;
   value: string | undefined;
@@ -22,30 +19,22 @@ export function LineSelector({
     { id: undefined, label: "All Lines" },
     ...lines.map((l) => ({ id: l.id, label: l.name })),
   ];
+
   return (
-    <div className="flex items-center gap-2 flex-wrap">
-      {label && (
-        <span className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground mr-1">{label}</span>
-      )}
-      <div className="inline-flex rounded-md border border-border bg-card p-1 flex-wrap">
-        {items.map((it) => {
-          const active = (it.id ?? "") === (value ?? "");
-          return (
-            <button
-              key={it.label}
-              onClick={() => onChange(it.id)}
-              className={cn(
-                "px-3 py-1.5 rounded text-xs font-medium transition-colors",
-                active
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:text-foreground hover:bg-sidebar-accent",
-              )}
-            >
-              {it.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <ButtonGroup size="Small" variant="Secondary" color="Neutral">
+      {items.map((it) => {
+        const active = (it.id ?? "") === (value ?? "");
+        return (
+          <Button
+            key={it.label}
+            label={it.label}
+            variant={active ? "Primary" : "Secondary"}
+            color={active ? "Primary" : "Neutral"}
+            size="Small"
+            onClick={() => onChange(it.id)}
+          />
+        );
+      })}
+    </ButtonGroup>
   );
 }

@@ -8,7 +8,7 @@
 // Every row is tagged with `plantId` so each plant has its own narrative and
 // the All Plants view shows the union.
 
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@faclon-labs/design-sdk/Badge";
 import { BulletList, IdCell, type RecColumn, type RecRowBase } from "@/components/RecommendationsTable";
 
 /** Canonical machine-type key. Two strings represent the same physical machine
@@ -109,7 +109,7 @@ export interface StandardRec extends RecRowBase {
 export const STANDARD_COLUMNS: RecColumn<StandardRec>[] = [
   { key: "id",          header: "Incident ID",             noWrap: true, cell: (r) => <IdCell row={r} /> },
   { key: "occurredAt",  header: "Timeline / Occurred On",  noWrap: true, cell: (r) => <span className="text-muted-foreground text-xs">{r.occurredAt}</span> },
-  { key: "type",        header: "Incident Type",           noWrap: true, cell: (r) => <Badge variant="outline" className="text-[10px] uppercase tracking-wider">{r.type}</Badge> },
+  { key: "type",        header: "Incident Type",           noWrap: true, cell: (r) => <Badge color="Neutral" emphasis="Subtle" size="Small" label={r.type} /> },
   { key: "description", header: "Incident Description",    minWidthClass: "min-w-[220px]", cell: (r) => r.description },
   { key: "impact",      header: "Impact",                  minWidthClass: "min-w-[160px]", cell: (r) => <span className="text-muted-foreground">{r.impact}</span> },
   { key: "recommendation", header: "Dashboard Recommendation", minWidthClass: "min-w-[260px]", cell: (r) => r.recommendation },
@@ -199,7 +199,7 @@ export interface QualityRec extends RecRowBase {
 export const QUALITY_COLUMNS: RecColumn<QualityRec>[] = [
   { key: "id",             header: "Incident ID",           noWrap: true, cell: (r) => <IdCell row={r} /> },
   { key: "occurredAt",     header: "Timeline / Occurred On", noWrap: true, cell: (r) => <span className="text-muted-foreground text-xs">{r.occurredAt}</span> },
-  { key: "qualityIssue",   header: "Quality Issue",         noWrap: true, cell: (r) => <Badge variant="outline" className="text-[10px] uppercase tracking-wider">{r.qualityIssue}</Badge> },
+  { key: "qualityIssue",   header: "Quality Issue",         noWrap: true, cell: (r) => <Badge color="Neutral" emphasis="Subtle" size="Small" label={r.qualityIssue} /> },
   { key: "machineArea",    header: "Machine / Area",        noWrap: true, cell: (r) => <span className="font-medium">{r.machineArea}</span> },
   { key: "possibleReason", header: "Possible Reason",       minWidthClass: "min-w-[220px]", cell: (r) => <span className="text-muted-foreground">{r.possibleReason}</span> },
   { key: "description",    header: "Incident Description",  minWidthClass: "min-w-[200px]", cell: (r) => r.description },
@@ -1355,7 +1355,7 @@ export interface ProductivityRec extends RecRowBase {
 export const PRODUCTIVITY_COLUMNS: RecColumn<ProductivityRec>[] = [
   { key: "id",       header: "Incident ID",     noWrap: true, cell: (r) => <IdCell row={r} /> },
   { key: "machine",  header: "Machine",         noWrap: true, cell: (r) => <span className="font-medium">{r.machine}</span> },
-  { key: "oeeArea",  header: "OEE Area",        noWrap: true, cell: (r) => <Badge variant="outline" className="text-[10px] uppercase tracking-wider">{r.oeeArea}</Badge> },
+  { key: "oeeArea",  header: "OEE Area",        noWrap: true, cell: (r) => <Badge color="Neutral" emphasis="Subtle" size="Small" label={r.oeeArea} /> },
   { key: "reasons",  header: "Possible Reasons", minWidthClass: "min-w-[260px]", cell: (r) => <BulletList items={r.possibleReasons} /> },
   { key: "recs",     header: "Recommendations",  minWidthClass: "min-w-[300px]", cell: (r) => <BulletList items={r.recommendations} /> },
 ];

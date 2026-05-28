@@ -1,8 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { LayoutGrid, ArrowRight } from "lucide-react";
+import { Card } from "@faclon-labs/design-sdk/Card";
+import { Badge, type BadgeColor } from "@faclon-labs/design-sdk/Badge";
+import { ProgressBar } from "@faclon-labs/design-sdk/ProgressBar";
+import { Button } from "@faclon-labs/design-sdk/Button";
 import { PROD_LINES, type ProdLine } from "@/data/production";
 import { PLANTS, plantById } from "@/lib/mock-data";
-import { cn } from "@/lib/utils";
 
 export type LineKpiTone = "green" | "amber" | "red" | "primary" | "muted";
 export interface LineKpi {
@@ -10,24 +13,35 @@ export interface LineKpi {
   value: string;
   tone?: LineKpiTone;
 }
-/** Override what the Output bar at the bottom of each line card shows.
- *  Default uses outputNow / outputTarget for the line. The Quality dashboard,
- *  for instance, passes Passed / Produced via this hook so the bar reconciles
- *  with its FPY-driven headline. */
 export interface LineOutput {
   now: number;
   target: number;
-  /** Label rendered to the left of the now/target text. Defaults to "Output". */
   label?: string;
 }
 
-/**
- * Line carousel — mirrors the rich card style used on the Production live tab.
- * One "All Lines" card on the left, then one card per line of the selected plant.
- * Click to focus the dashboard on that line; click the BPR pill to drill straight
- * into the BPR Timeline for that line. `kpiFor` lets each dashboard show its own
- * domain KPI on the cards (defaults to OEE for Production).
- */
+const TONE_COLOR: Record<LineKpiTone, string> = {
+  green: "var(--text-positive-default)",
+  amber: "var(--text-warning-default)",
+  red: "var(--text-error-default)",
+  primary: "var(--text-brand-default)",
+  muted: "var(--text-gray-primary)",
+};
+
+const STATUS_BADGE: Record<
+  ProdLine["status"],
+  { label: string; color: BadgeColor }
+> = {
+  running: { label: "Running", color: "Positive" },
+  slow: { label: "Slow", color: "Notice" },
+  ccp_alert: { label: "CCP Alert", color: "Negative" },
+  changeover: { label: "Changeover", color: "Information" },
+  down: { label: "Down", color: "Negative" },
+};
+
+function pct(n: number) {
+  return `${(n * 100).toFixed(1)}%`;
+}
+
 export function LineCarousel({
   plantId,
   value,
@@ -41,11 +55,8 @@ export function LineCarousel({
   value: string | undefined;
   onChange: (lineId: string | undefined) => void;
   kpiFor?: (line: ProdLine) => LineKpi;
-  /** Override the Output bar (e.g. Quality shows Passed / Produced). */
   outputFor?: (line: ProdLine) => LineOutput;
-  /** Hide the output / target progress bar (e.g. Safety dashboard). */
   showOutput?: boolean;
-  /** Show the BPR Timeline button. Off by default — only Production opts in. */
   showBpr?: boolean;
 }) {
   const plant = plantById(plantId);
@@ -60,7 +71,14 @@ export function LineCarousel({
   const getKpi = kpiFor ?? defaultKpi;
 
   return (
-    <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1">
+    <div
+      className="global-d-flex"
+      style={{
+        gap: "var(--spacing-03)",
+        overflowX: "auto",
+        paddingBottom: "var(--spacing-02)",
+      }}
+    >
       <AllLinesCard
         active={!value}
         count={lines.length}
@@ -83,114 +101,235 @@ export function LineCarousel({
   );
 }
 
-const TONE_CLASS: Record<LineKpiTone, string> = {
-  green: "text-status-running",
-  amber: "text-status-warning",
-  red:   "text-status-down",
-  primary: "text-primary",
-  muted: "text-foreground",
-};
-
-function pct(n: number) { return `${(n * 100).toFixed(1)}%`; }
-
 function AllLinesCard({
-  active, count, plantName, onClick,
-}: { active: boolean; count: number; plantName: string; onClick: () => void }) {
+  active,
+  count,
+  plantName,
+  onClick,
+}: {
+  active: boolean;
+  count: number;
+  plantName: string;
+  onClick: () => void;
+}) {
   return (
     <div
       onClick={onClick}
-      className={cn(
-        "min-w-[180px] text-left rounded-lg border bg-card p-4 transition shrink-0 cursor-pointer",
-        active ? "border-primary ring-2 ring-primary/30 glow-primary" : "border-border hover:border-primary/50",
-      )}
+      style={{
+        minWidth: 180,
+        flexShrink: 0,
+        cursor: "pointer",
+      }}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{plantName}</div>
-          <div className="font-semibold leading-tight">All Lines</div>
-          <div className="text-xs text-muted-foreground mt-0.5">whole plant view</div>
+      <Card
+        elevation={active ? "MidRaised" : "LowRaised"}
+        isSelected={active}
+        isHoverable
+        padding="spacing.5"
+      >
+        <div
+          className="global-d-flex"
+          style={{ justifyContent: "space-between", gap: "var(--spacing-03)" }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div
+              className="BodyXSmallMedium"
+              style={{
+                color: "var(--text-gray-tertiary)",
+                textTransform: "uppercase",
+                letterSpacing: "0.1em",
+              }}
+            >
+              {plantName}
+            </div>
+            <div className="BodyLargeSemibold" style={{ lineHeight: 1.2 }}>
+              All Lines
+            </div>
+            <div
+              className="BodyXSmallRegular"
+              style={{
+                color: "var(--text-gray-tertiary)",
+                marginTop: 2,
+              }}
+            >
+              whole plant view
+            </div>
+          </div>
+          <LayoutGrid
+            size={16}
+            style={{ color: "var(--text-gray-tertiary)", flexShrink: 0 }}
+          />
         </div>
-        <LayoutGrid className="size-4 text-muted-foreground shrink-0" />
-      </div>
-      <div className="mt-3 flex items-end justify-between">
-        <div>
-          <div className="num text-3xl font-semibold text-foreground">{count}</div>
-          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Lines</div>
+        <div style={{ marginTop: "var(--spacing-04)" }}>
+          <div
+            className="DisplaySmallSemibold"
+            style={{ fontVariantNumeric: "tabular-nums" }}
+          >
+            {count}
+          </div>
+          <div
+            className="BodyXSmallMedium"
+            style={{
+              color: "var(--text-gray-tertiary)",
+              textTransform: "uppercase",
+              letterSpacing: "0.1em",
+            }}
+          >
+            Lines
+          </div>
         </div>
-      </div>
+      </Card>
     </div>
   );
 }
 
 function LineCard({
-  line, kpi, output, selected, onClick, showOutput = true, showBpr = false,
+  line,
+  kpi,
+  output,
+  selected,
+  onClick,
+  showOutput = true,
+  showBpr = false,
 }: {
-  line: ProdLine; kpi: LineKpi; output?: LineOutput; selected: boolean; onClick: () => void;
-  showOutput?: boolean; showBpr?: boolean;
+  line: ProdLine;
+  kpi: LineKpi;
+  output?: LineOutput;
+  selected: boolean;
+  onClick: () => void;
+  showOutput?: boolean;
+  showBpr?: boolean;
 }) {
-  const statusMap: Record<ProdLine["status"], { label: string; cls: string }> = {
-    running:    { label: "Running",    cls: "text-status-running bg-status-running/10 border-status-running/30" },
-    slow:       { label: "Slow",       cls: "text-status-warning bg-status-warning/10 border-status-warning/30" },
-    ccp_alert:  { label: "CCP Alert",  cls: "text-status-down bg-status-down/15 border-status-down/40" },
-    changeover: { label: "Changeover", cls: "text-status-changeover bg-status-changeover/10 border-status-changeover/30" },
-    down:       { label: "Down",       cls: "text-status-down bg-status-down/15 border-status-down/40" },
-  };
-  const s = statusMap[line.status];
+  const status = STATUS_BADGE[line.status];
   const realPlantId = PLANTS.find((p) => p.name === line.plant)?.id;
   const outNow = output?.now ?? line.outputNow;
   const outTarget = output?.target ?? line.outputTarget;
   const outLabel = output?.label ?? "Output";
   const attain = outTarget > 0 ? Math.min(1, outNow / outTarget) : 0;
   const attainPct = Math.round(attain * 100);
-  const barTone =
-    attain >= 0.85 ? "bg-status-running"
-    : attain >= 0.6 ? "bg-status-warning"
-    : "bg-status-down";
 
   return (
     <div
       onClick={onClick}
-      className={cn(
-        "min-w-[200px] text-left rounded-lg border bg-card p-4 transition shrink-0 cursor-pointer relative",
-        selected ? "border-primary ring-2 ring-primary/30 glow-primary" : "border-border hover:border-primary/50",
-      )}
+      style={{ minWidth: 220, flexShrink: 0, cursor: "pointer" }}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="text-[10px] uppercase tracking-wider text-muted-foreground truncate">{line.plant}</div>
-          <div className="font-semibold leading-tight truncate">{line.name}</div>
-          <div className="text-xs text-muted-foreground mt-0.5 truncate">{line.product}</div>
-        </div>
-        <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider shrink-0", s.cls)}>
-          <span className="size-1.5 rounded-full bg-current" />{s.label}
-        </span>
-      </div>
-      <div className="mt-3">
-        <div className={cn("num text-3xl font-semibold leading-none", TONE_CLASS[kpi.tone ?? "primary"])}>{kpi.value}</div>
-        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mt-1">{kpi.label}</div>
-      </div>
-      {showOutput && (
-        <div className="mt-3">
-          <div className="flex items-baseline justify-between text-[10px] text-muted-foreground">
-            <span className="uppercase tracking-wider">{outLabel}</span>
-            <span className="num tabular-nums">{outNow.toLocaleString()} / {outTarget.toLocaleString()}</span>
-          </div>
-          <div className="mt-1 h-1.5 rounded-full bg-muted/40 overflow-hidden">
-            <div className={cn("h-full rounded-full transition-all", barTone)} style={{ width: `${attainPct}%` }} />
-          </div>
-        </div>
-      )}
-      {showBpr && realPlantId && (
-        <Link
-          to="/bpr"
-          search={{ plant: realPlantId, line: line.id }}
-          onClick={(e) => e.stopPropagation()}
-          title={`Open BPR Timeline · ${line.name}`}
-          className="mt-3 inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[10px] font-medium text-muted-foreground hover:text-foreground hover:border-primary/50 transition"
+      <Card
+        elevation={selected ? "MidRaised" : "LowRaised"}
+        isSelected={selected}
+        isHoverable
+        padding="spacing.5"
+      >
+        <div
+          className="global-d-flex"
+          style={{ justifyContent: "space-between", gap: "var(--spacing-03)" }}
         >
-          BPR Timeline <ArrowRight className="size-3" />
-        </Link>
-      )}
+          <div style={{ minWidth: 0 }}>
+            <div
+              className="BodyXSmallMedium"
+              style={{
+                color: "var(--text-gray-tertiary)",
+                textTransform: "uppercase",
+                letterSpacing: "0.1em",
+              }}
+            >
+              {line.plant}
+            </div>
+            <div className="BodyLargeSemibold" style={{ lineHeight: 1.2 }}>
+              {line.name}
+            </div>
+            <div
+              className="BodyXSmallRegular"
+              style={{
+                color: "var(--text-gray-tertiary)",
+                marginTop: 2,
+              }}
+            >
+              {line.product}
+            </div>
+          </div>
+          <Badge
+            color={status.color}
+            emphasis="Subtle"
+            size="Small"
+            label={status.label}
+          />
+        </div>
+        <div style={{ marginTop: "var(--spacing-04)" }}>
+          <div
+            className="DisplaySmallSemibold"
+            style={{
+              color: TONE_COLOR[kpi.tone ?? "primary"],
+              fontVariantNumeric: "tabular-nums",
+              lineHeight: 1,
+            }}
+          >
+            {kpi.value}
+          </div>
+          <div
+            className="BodyXSmallMedium"
+            style={{
+              color: "var(--text-gray-tertiary)",
+              textTransform: "uppercase",
+              letterSpacing: "0.1em",
+              marginTop: "var(--spacing-02)",
+            }}
+          >
+            {kpi.label}
+          </div>
+        </div>
+        {showOutput && (
+          <div style={{ marginTop: "var(--spacing-04)" }}>
+            <div
+              className="global-d-flex"
+              style={{
+                justifyContent: "space-between",
+                alignItems: "baseline",
+              }}
+            >
+              <span
+                className="BodyXSmallMedium"
+                style={{
+                  color: "var(--text-gray-tertiary)",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.1em",
+                }}
+              >
+                {outLabel}
+              </span>
+              <span
+                className="BodyXSmallRegular"
+                style={{
+                  color: "var(--text-gray-secondary)",
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
+                {outNow.toLocaleString()} / {outTarget.toLocaleString()}
+              </span>
+            </div>
+            <div style={{ marginTop: "var(--spacing-02)" }}>
+              <ProgressBar value={attainPct} />
+            </div>
+          </div>
+        )}
+        {showBpr && realPlantId && (
+          <div style={{ marginTop: "var(--spacing-04)" }}>
+            <Link
+              to="/bpr"
+              search={{ plant: realPlantId, line: line.id } as never}
+              onClick={(e) => e.stopPropagation()}
+              style={{ textDecoration: "none" }}
+            >
+              <Button
+                variant="Secondary"
+                color="Neutral"
+                size="XSmall"
+                label="BPR Timeline"
+                trailingIcon={<ArrowRight size={12} />}
+              />
+            </Link>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

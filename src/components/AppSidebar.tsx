@@ -1,14 +1,37 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { useRouter, useRouterState } from "@tanstack/react-router";
+import { Fragment } from "react";
 import {
-  LayoutDashboard, Calendar, AlertTriangle, XOctagon, GitBranch,
-  Activity, ShieldCheck, Wrench, Factory, Briefcase, Leaf, Shield, IndianRupee,
+  LayoutDashboard,
+  Calendar,
+  AlertTriangle,
+  XOctagon,
+  GitBranch,
+  Activity,
+  ShieldCheck,
+  Wrench,
+  Factory,
+  Briefcase,
+  Leaf,
+  Shield,
+  IndianRupee,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import {
+  SideNavBar,
+  SideNavBarHeader,
+  SideNavBarContent,
+  SideNavBarGroup,
+  SideNavBarGroupLabel,
+  SideNavBarMenu,
+  SideNavBarMenuItem,
+  SideNavBarMenuButton,
+} from "@faclon-labs/design-sdk/SideNavBar";
+import { Avatar } from "@faclon-labs/design-sdk/Avatar";
+
 import { usePersona, PERSONAS } from "@/lib/persona";
 
 type NavItem =
   | { section: string }
-  | { to: string; label: string; icon: React.ComponentType<{ className?: string }> };
+  | { to: string; label: string; icon: React.ComponentType<{ size?: number }> };
 
 const NAV: NavItem[] = [
   { section: "Executive" },
@@ -30,79 +53,59 @@ const NAV: NavItem[] = [
   { to: "/rejection", label: "Rejection", icon: XOctagon },
 ];
 
-/** Keep only nav entries the persona can see; drop section headers left empty. */
-function filterNav(allowed: ReadonlySet<string>): NavItem[] {
-  const out: NavItem[] = [];
-  let pendingSection: NavItem | null = null;
+type Group = { section: string; items: Extract<NavItem, { to: string }>[] };
+
+function groupNav(allowed: ReadonlySet<string>): Group[] {
+  const groups: Group[] = [];
+  let current: Group | null = null;
   for (const n of NAV) {
     if ("section" in n) {
-      pendingSection = n;
-    } else if (allowed.has(n.to)) {
-      if (pendingSection) { out.push(pendingSection); pendingSection = null; }
-      out.push(n);
+      current = { section: n.section, items: [] };
+      groups.push(current);
+    } else if (allowed.has(n.to) && current) {
+      current.items.push(n);
     }
   }
-  return out;
+  return groups.filter((g) => g.items.length > 0);
 }
 
-export function AppSidebar({ collapsed = false }: { collapsed?: boolean }) {
+export function AppSidebar() {
+  const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { persona } = usePersona();
-  const navItems = filterNav(PERSONAS[persona].allowed);
-  if (collapsed) return null;
+  const groups = groupNav(PERSONAS[persona].allowed);
+
   return (
-    <aside
-      className={cn(
-        "hidden md:flex shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground w-60",
-      )}
-    >
-      <div
-        className={cn(
-          "flex items-center h-14 border-b border-sidebar-border",
-          collapsed ? "justify-center px-2" : "gap-2 px-4",
-        )}
-      >
-        <div className="size-8 rounded-md grid place-items-center bg-primary text-primary-foreground glow-primary shrink-0">
-          <Factory className="size-4" />
-        </div>
-        {!collapsed && (
-          <div className="leading-tight overflow-hidden">
-            <div className="text-sm font-semibold tracking-wide truncate">FMCG MES</div>
-            <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground truncate">Operations Console</div>
-          </div>
-        )}
-      </div>
-
-      <nav className={cn("flex-1 overflow-y-auto overflow-x-hidden p-2 text-sm", collapsed && "px-1")}>
-        {navItems.map((n, i) =>
-          "section" in n ? (
-            collapsed ? (
-              <div key={i} className="my-2 h-px bg-sidebar-border/60 mx-2" aria-hidden="true" />
-            ) : (
-              <div key={i} className="px-3 mt-4 mb-1 text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-                {n.section}
-              </div>
-            )
-          ) : (
-            <Link
-              key={n.to}
-              to={n.to}
-              title={collapsed ? n.label : undefined}
-              className={cn(
-                "flex items-center rounded-md transition-colors",
-                "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                collapsed ? "justify-center p-2" : "gap-3 px-3 py-2",
-                pathname === n.to && "bg-sidebar-accent text-sidebar-accent-foreground",
-                pathname === n.to && !collapsed && "border-l-2 border-primary",
-              )}
-            >
-              <n.icon className="size-4 shrink-0" />
-              {!collapsed && <span className="truncate">{n.label}</span>}
-            </Link>
-          ),
-        )}
-      </nav>
-
-    </aside>
+    <SideNavBar collapsible="icon">
+      <SideNavBarHeader
+        brand={<Avatar size="Small" variant="Square" color="Primary" icon={Factory} />}
+        title="FMCG MES"
+        subtitle="Operations Console"
+      />
+      <SideNavBarContent>
+        {groups.map((g) => (
+          <Fragment key={g.section}>
+            <SideNavBarGroup>
+              <SideNavBarGroupLabel>{g.section}</SideNavBarGroupLabel>
+              <SideNavBarMenu>
+                {g.items.map((n) => {
+                  const Icon = n.icon;
+                  return (
+                    <SideNavBarMenuItem key={n.to}>
+                      <SideNavBarMenuButton
+                        icon={<Icon size={16} />}
+                        label={n.label}
+                        isActive={pathname === n.to}
+                        onClick={() => router.navigate({ to: n.to })}
+                      />
+                    </SideNavBarMenuItem>
+                  );
+                })}
+              </SideNavBarMenu>
+            </SideNavBarGroup>
+          </Fragment>
+        ))}
+      </SideNavBarContent>
+    </SideNavBar>
   );
 }

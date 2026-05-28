@@ -25,11 +25,9 @@ const ALLOWED_HOSTS = ["app-760cf1fd.iocompute.ai", "fmcg-poc.iocompute.ai"];
 export default defineConfig(async ({ mode }) => {
   const { tanstackStart }          = await import("@tanstack/react-start/plugin/vite");
   const { default: react }         = await import("@vitejs/plugin-react");
-  const { default: tailwindcss }   = await import("@tailwindcss/vite");
   const { default: tsConfigPaths } = await import("vite-tsconfig-paths");
 
   const plugins: Plugin[] = [
-    tailwindcss(),
     tsConfigPaths({ projects: ["./tsconfig.json"] }),
     tanstackStart({
       importProtection: {

@@ -1,54 +1,112 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ReactNode } from "react";
 import { Link, type ToOptions } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Card } from "@faclon-labs/design-sdk/Card";
+
+type Accent = "primary" | "warning" | "down" | "running";
+
+const ACCENT_COLOR: Record<Accent, string> = {
+  primary: "var(--text-brand-default)",
+  warning: "var(--text-warning-default)",
+  down: "var(--text-error-default)",
+  running: "var(--text-positive-default)",
+};
 
 interface KpiCardProps {
   label: string;
   value: ReactNode;
   unit?: string;
   hint?: ReactNode;
-  accent?: "primary" | "warning" | "down" | "running";
+  accent?: Accent;
   icon?: ReactNode;
-  /** Optional drill target. When set, the card becomes a Link with a hover effect. */
   to?: string;
   search?: Record<string, string | undefined>;
   drillHint?: string;
-  /** Optional click handler. When set (and `to` is not), the card becomes a clickable button. */
   onClick?: () => void;
 }
 
 export function KpiCard({
-  label, value, unit, hint, accent, icon, to, search, drillHint, onClick,
+  label,
+  value,
+  unit,
+  hint,
+  accent,
+  icon,
+  to,
+  search,
+  drillHint,
+  onClick,
 }: KpiCardProps) {
-  const accentCls = {
-    primary: "text-primary",
-    warning: "text-status-warning",
-    down: "text-status-down",
-    running: "text-status-running",
-  }[accent ?? "primary"];
-
+  const color = ACCENT_COLOR[accent ?? "primary"];
   const interactive = !!to || !!onClick;
+
   const body = (
-    <Card className={cn(
-      "bg-surface border-border relative",
-      interactive && "hover:border-primary/60 hover:bg-surface/80 transition cursor-pointer",
-    )}>
-      <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
-        <CardTitle className="text-xs uppercase tracking-[0.18em] text-muted-foreground font-medium">{label}</CardTitle>
-        {icon && <span className={cn("opacity-70", accentCls)}>{icon}</span>}
-      </CardHeader>
-      <CardContent>
-        <div className="flex items-baseline gap-1">
-          <span className={cn("num text-3xl font-semibold tracking-tight", accentCls)}>{value}</span>
-          {unit && <span className="text-sm text-muted-foreground">{unit}</span>}
+    <Card
+      elevation="None"
+      isHoverable={interactive}
+      padding="spacing.5"
+      style={{ position: "relative", height: "100%" }}
+    >
+      <div
+        className="global-d-flex"
+        style={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: "var(--spacing-03)",
+        }}
+      >
+        <span
+          className="BodyXSmallMedium"
+          style={{
+            color: "var(--text-gray-secondary)",
+            textTransform: "uppercase",
+            letterSpacing: "0.12em",
+          }}
+        >
+          {label}
+        </span>
+        {icon && <span style={{ color, opacity: 0.85 }}>{icon}</span>}
+      </div>
+      <div
+        className="global-d-flex"
+        style={{ alignItems: "baseline", gap: "var(--spacing-02)" }}
+      >
+        <span
+          className="DisplaySmallSemibold"
+          style={{ color, fontVariantNumeric: "tabular-nums" }}
+        >
+          {value}
+        </span>
+        {unit && (
+          <span
+            className="BodySmallRegular"
+            style={{ color: "var(--text-gray-tertiary)" }}
+          >
+            {unit}
+          </span>
+        )}
+      </div>
+      {hint && (
+        <div
+          className="BodySmallRegular"
+          style={{
+            marginTop: "var(--spacing-02)",
+            color: "var(--text-gray-secondary)",
+          }}
+        >
+          {hint}
         </div>
-        {hint && <div className="mt-1 text-sm text-muted-foreground">{hint}</div>}
-      </CardContent>
+      )}
       {interactive && (
-        <span className="absolute top-2 right-2 text-muted-foreground/60">
-          <ArrowUpRight className="size-3" />
+        <span
+          style={{
+            position: "absolute",
+            top: "var(--spacing-03)",
+            right: "var(--spacing-03)",
+            color: "var(--text-gray-tertiary)",
+          }}
+        >
+          <ArrowUpRight size={12} />
         </span>
       )}
     </Card>
@@ -56,14 +114,32 @@ export function KpiCard({
 
   if (to) {
     return (
-      <Link to={to as ToOptions["to"]} search={search} title={drillHint} className="block">
+      <Link
+        to={to as ToOptions["to"]}
+        search={search as never}
+        title={drillHint}
+        style={{ display: "block", textDecoration: "none", color: "inherit" }}
+      >
         {body}
       </Link>
     );
   }
   if (onClick) {
     return (
-      <button type="button" onClick={onClick} title={drillHint} className="block w-full text-left">
+      <button
+        type="button"
+        onClick={onClick}
+        title={drillHint}
+        style={{
+          display: "block",
+          width: "100%",
+          textAlign: "left",
+          background: "transparent",
+          border: 0,
+          padding: 0,
+          cursor: "pointer",
+        }}
+      >
         {body}
       </button>
     );

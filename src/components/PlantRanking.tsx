@@ -1,7 +1,7 @@
 import { ArrowUpRight, ArrowDownRight, Minus } from "lucide-react";
-import { ResponsiveContainer, LineChart, Line } from "recharts";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+import { Card } from "@faclon-labs/design-sdk/Card";
+import { CardHeader } from "@faclon-labs/design-sdk/CardHeader";
+import { CardBody } from "@faclon-labs/design-sdk/CardBody";
 
 type Direction = "up" | "down" | "flat";
 
@@ -9,93 +9,160 @@ export interface PlantRankingRow {
   plantId: string;
   name: string;
   location?: string;
-  /** Numeric value used to sort and display. */
   value: number;
-  /** Pre-formatted display string (e.g. "84.8%", "0.18 tCO₂e/t"). */
   formatted: string;
-  /** Optional second value (e.g. badge — "PACKET JUICES" or "3 OPEN ALERTS"). */
   meta?: string;
-  /** 30-day trend slice for the sparkline. First → oldest, last → today. */
   trend: number[];
 }
 
 export interface PlantRankingProps {
-  /** Card title — e.g. "Plant Ranking · OEE". */
   title: string;
-  /** Short hint right of title — e.g. "best → worst". */
   hint?: string;
   rows: PlantRankingRow[];
-  /** true = lower value is better (e.g. carbon intensity, SEC, incidents). */
   lowerIsBetter?: boolean;
-  /** Click row → drill into that plant. */
   onPick?: (plantId: string) => void;
 }
 
-export function PlantRanking({ title, hint, rows, lowerIsBetter = false, onPick }: PlantRankingProps) {
-  const sorted = [...rows].sort((a, b) => (lowerIsBetter ? a.value - b.value : b.value - a.value));
+export function PlantRanking({
+  title,
+  hint,
+  rows,
+  lowerIsBetter = false,
+  onPick,
+}: PlantRankingProps) {
+  const sorted = [...rows].sort((a, b) =>
+    lowerIsBetter ? a.value - b.value : b.value - a.value,
+  );
   const best = sorted[0];
   const worst = sorted[sorted.length - 1];
 
   return (
-    <Card className="bg-surface">
-      <CardHeader className="pb-2">
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-sm">{title}</CardTitle>
+    <Card elevation="None" padding="spacing.0">
+      <CardHeader>
+        <div
+          className="global-d-flex"
+          style={{
+            padding: "var(--spacing-04) var(--spacing-05)",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "var(--spacing-03)",
+            width: "100%",
+          }}
+        >
+          <span className="BodyMediumSemibold">{title}</span>
           {hint && (
-            <span className="text-[10px] uppercase tracking-wider text-muted-foreground">{hint}</span>
+            <span
+              className="BodyXSmallRegular"
+              style={{
+                color: "var(--text-gray-tertiary)",
+                textTransform: "uppercase",
+                letterSpacing: "0.1em",
+              }}
+            >
+              {hint}
+            </span>
           )}
         </div>
       </CardHeader>
-      <CardContent className="p-0">
-        <ul className="divide-y divide-border">
-          {sorted.map((r) => {
+      <CardBody>
+        <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+          {sorted.map((r, i) => {
             const isBest = r.plantId === best.plantId;
             const isWorst = r.plantId === worst.plantId;
             const direction = trendDirection(r.trend);
-            const accent: "good" | "bad" | "neutral" =
-              isBest ? "good" : isWorst ? "bad" : "neutral";
+            const accent: "good" | "bad" | "neutral" = isBest
+              ? "good"
+              : isWorst
+                ? "bad"
+                : "neutral";
+            const valueColor =
+              accent === "good"
+                ? "var(--text-positive-default)"
+                : accent === "bad"
+                  ? "var(--text-error-default)"
+                  : "var(--text-gray-primary)";
             return (
-              <li key={r.plantId}>
+              <li
+                key={r.plantId}
+                style={{
+                  borderTop:
+                    i === 0 ? undefined : "var(--fds-border-subtle)",
+                }}
+              >
                 <button
                   onClick={() => onPick?.(r.plantId)}
-                  className="w-full text-left flex items-center gap-2.5 px-3 py-2 hover:bg-accent/30 transition"
+                  className="global-d-flex"
+                  style={{
+                    width: "100%",
+                    textAlign: "left",
+                    background: "transparent",
+                    border: 0,
+                    padding: "var(--spacing-03) var(--spacing-05)",
+                    alignItems: "center",
+                    gap: "var(--spacing-03)",
+                    cursor: "pointer",
+                  }}
                 >
                   <Arrow accent={accent} />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium leading-tight truncate">{r.name}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="BodySmallSemibold" style={{ lineHeight: 1.2 }}>
+                      {r.name}
+                    </div>
                     {r.location && (
-                      <div className="text-[10px] uppercase tracking-wider text-muted-foreground leading-tight mt-0.5">
+                      <div
+                        className="BodyXSmallRegular"
+                        style={{
+                          color: "var(--text-gray-tertiary)",
+                          marginTop: 2,
+                          textTransform: "uppercase",
+                          letterSpacing: "0.08em",
+                        }}
+                      >
                         {r.location}
-                        {r.meta && <span className="ml-1.5 text-muted-foreground/80">· {r.meta}</span>}
+                        {r.meta && <span> · {r.meta}</span>}
                       </div>
                     )}
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Sparkline values={r.trend} direction={direction} accent={accent} />
-                    <div
-                      className={cn(
-                        "num text-sm font-semibold tabular-nums text-right min-w-[3.5rem]",
-                        accent === "good" && "text-status-running",
-                        accent === "bad" && "text-status-down",
-                      )}
-                    >
-                      {r.formatted}
-                    </div>
+                  <Sparkline
+                    values={r.trend}
+                    direction={direction}
+                    accent={accent}
+                  />
+                  <div
+                    className="BodyMediumSemibold"
+                    style={{
+                      color: valueColor,
+                      textAlign: "right",
+                      minWidth: "3.5rem",
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  >
+                    {r.formatted}
                   </div>
                 </button>
               </li>
             );
           })}
         </ul>
-      </CardContent>
+      </CardBody>
     </Card>
   );
 }
 
 function Arrow({ accent }: { accent: "good" | "bad" | "neutral" }) {
-  if (accent === "good") return <ArrowUpRight className="size-3.5 text-status-running shrink-0" />;
-  if (accent === "bad") return <ArrowDownRight className="size-3.5 text-status-down shrink-0" />;
-  return <Minus className="size-3.5 text-muted-foreground shrink-0" />;
+  const Icon =
+    accent === "good"
+      ? ArrowUpRight
+      : accent === "bad"
+        ? ArrowDownRight
+        : Minus;
+  const color =
+    accent === "good"
+      ? "var(--text-positive-default)"
+      : accent === "bad"
+        ? "var(--text-error-default)"
+        : "var(--text-gray-tertiary)";
+  return <Icon size={14} style={{ color, flexShrink: 0 }} />;
 }
 
 function trendDirection(values: number[]): Direction {
@@ -110,22 +177,51 @@ function trendDirection(values: number[]): Direction {
 }
 
 function Sparkline({
-  values, direction, accent,
-}: { values: number[]; direction: Direction; accent: "good" | "bad" | "neutral" }) {
+  values,
+  direction,
+  accent,
+}: {
+  values: number[];
+  direction: Direction;
+  accent: "good" | "bad" | "neutral";
+}) {
   const color =
-    accent === "good" ? "var(--status-running)"
-    : accent === "bad" ? "var(--status-down)"
-    : direction === "up" ? "var(--status-running)"
-    : direction === "down" ? "var(--status-down)"
-    : "var(--muted-foreground)";
-  const data = values.map((v, i) => ({ i, v }));
+    accent === "good"
+      ? "var(--text-positive-default)"
+      : accent === "bad"
+        ? "var(--text-error-default)"
+        : direction === "up"
+          ? "var(--text-positive-default)"
+          : direction === "down"
+            ? "var(--text-error-default)"
+            : "var(--text-gray-tertiary)";
+
+  if (values.length < 2) {
+    return <div style={{ width: 64, height: 24 }} />;
+  }
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = max - min || 1;
+  const w = 64;
+  const h = 24;
+  const points = values
+    .map((v, i) => {
+      const x = (i / (values.length - 1)) * w;
+      const y = h - ((v - min) / range) * h;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+
   return (
-    <div className="w-16 h-6 opacity-90">
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 2, right: 0, left: 0, bottom: 2 }}>
-          <Line type="monotone" dataKey="v" stroke={color} strokeWidth={1.5} dot={false} isAnimationActive={false} />
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+      <polyline
+        fill="none"
+        stroke={color}
+        strokeWidth={1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        points={points}
+      />
+    </svg>
   );
 }

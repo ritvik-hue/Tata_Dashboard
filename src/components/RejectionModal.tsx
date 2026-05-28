@@ -1,67 +1,128 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@faclon-labs/design-sdk/Modal";
+import { Button } from "@faclon-labs/design-sdk/Button";
+import { TextInput } from "@faclon-labs/design-sdk/TextInput";
+import { SelectInput } from "@faclon-labs/design-sdk/SelectInput";
+import { DropdownMenu, ActionListItem } from "@faclon-labs/design-sdk/DropdownMenu";
+import { Radio, RadioGroup } from "@faclon-labs/design-sdk/Radio";
+import { useToast } from "@faclon-labs/design-sdk/Toast";
 import { REJECTION_REASONS, type Machine } from "@/lib/mock-data";
-import { toast } from "sonner";
 
 export function RejectionModal({
-  machine, open, onClose,
-}: { machine: Machine | null; open: boolean; onClose: () => void }) {
+  machine,
+  open,
+  onClose,
+}: {
+  machine: Machine | null;
+  open: boolean;
+  onClose: () => void;
+}) {
   const [qty, setQty] = useState("");
   const [reason, setReason] = useState("");
   const [category, setCategory] = useState<"scrap" | "rework">("scrap");
+  const [reasonOpen, setReasonOpen] = useState(false);
+  const toast = useToast();
 
   const submit = () => {
     const n = Number(qty);
-    if (!n || n <= 0) { toast.error("Enter a valid quantity"); return; }
-    if (!reason) { toast.error("Select a reason"); return; }
-    toast.success(`${n} units logged as ${category} (${reason})`);
-    setQty(""); setReason(""); setCategory("scrap");
+    if (!n || n <= 0) {
+      toast.show({ color: "Negative", content: "Enter a valid quantity" });
+      return;
+    }
+    if (!reason) {
+      toast.show({ color: "Negative", content: "Select a reason" });
+      return;
+    }
+    toast.show({
+      color: "Positive",
+      content: `${n} units logged as ${category} (${reason})`,
+    });
+    setQty("");
+    setReason("");
+    setCategory("scrap");
     onClose();
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Log Rejection</DialogTitle>
-          <DialogDescription>{machine?.name}</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Label>Quantity</Label>
-            <Input type="number" min={1} value={qty} onChange={(e) => setQty(e.target.value)} placeholder="e.g. 12" />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Reason</Label>
-            <Select value={reason} onValueChange={setReason}>
-              <SelectTrigger><SelectValue placeholder="Select reason" /></SelectTrigger>
-              <SelectContent>
-                {REJECTION_REASONS.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Category</Label>
-            <RadioGroup value={category} onValueChange={(v) => setCategory(v as "scrap" | "rework")} className="flex gap-4 pt-1">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <RadioGroupItem value="scrap" /> <span className="text-sm">Scrap</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <RadioGroupItem value="rework" /> <span className="text-sm">Rework</span>
-              </label>
-            </RadioGroup>
-          </div>
+    <Modal
+      isOpen={open}
+      onClose={onClose}
+      size="Small"
+      hasBodyPadding
+      header={
+        <ModalHeader
+          title="Log Rejection"
+          subtitle={machine?.name}
+          onClose={onClose}
+        />
+      }
+      footer={
+        <ModalFooter
+          primaryAction={
+            <Button
+              label="Log Rejection"
+              variant="Primary"
+              color="Primary"
+              onClick={submit}
+            />
+          }
+          secondaryAction={
+            <Button
+              label="Cancel"
+              variant="Secondary"
+              color="Neutral"
+              onClick={onClose}
+            />
+          }
+        />
+      }
+    >
+      <ModalBody>
+        <div
+          className="global-d-flex global-flex-col"
+          style={{ gap: "var(--spacing-04)" }}
+        >
+          <TextInput
+            label="Quantity"
+            type="number"
+            value={qty}
+            onChange={(meta) => setQty(meta.value)}
+            placeholder="e.g. 12"
+            min={1}
+          />
+          <SelectInput
+            label="Reason"
+            placeholder="Select reason"
+            value={reason}
+            isOpen={reasonOpen}
+            onOpenChange={setReasonOpen}
+          >
+            <DropdownMenu>
+              {REJECTION_REASONS.map((r) => (
+                <ActionListItem
+                  key={r}
+                  title={r}
+                  isSelected={r === reason}
+                  selectionType="Single"
+                  onClick={() => {
+                    setReason(r);
+                    setReasonOpen(false);
+                  }}
+                />
+              ))}
+            </DropdownMenu>
+          </SelectInput>
+          <RadioGroup
+            name="rejection-category"
+            value={category}
+            onChange={(meta) => setCategory(meta.value as "scrap" | "rework")}
+            orientation="Horizontal"
+          >
+            <Radio value="scrap" label="Scrap" />
+            <Radio value="rework" label="Rework" />
+          </RadioGroup>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={submit}>Log Rejection</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </ModalBody>
+    </Modal>
   );
 }
